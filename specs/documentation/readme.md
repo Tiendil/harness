@@ -11,7 +11,8 @@ This specification applies to the root `README.md` in the Harness repository.
 ## Audience and style
 
 The README MUST address developers who want to understand Harness or adapt it to their own projects.
-It MUST use Tiendil's first-person singular voice.
+It SHOULD use Tiendil's first-person voice when describing his experience, motivations, or decisions.
+It SHOULD state general principles and definitions directly.
 It MUST use plain language and explain unfamiliar concepts as they become relevant.
 It SHOULD use short paragraphs and practical examples where they help readers act.
 Its claims about setup and use MUST match the current repository and its tooling.
@@ -64,45 +65,23 @@ Maintaining and evolving these shared components independently is painful and in
 
 ## Philosophy
 
-### Harness as part of the project
+The README MUST introduce the philosophy using the following list.
 
 ```markdown
-I maintain each harness as part of its project so they evolve together.
+- **Unix way** — Prefer tools that "do one thing and do it well".
+- **Everything is a code** — Every part of the harness should be defined in human-readable text, configuration, or code.
+- **Composition over inheritance** — Provide building blocks that can be combined into harnesses tailored to particular needs.
+- **Processes over ad-hoc decisions** — Keep quality consistent by defining, following, and improving repeatable work processes.
+- **You don't pay for what you don't use** — There should be no penalty for using only the parts of the harness you need.
 ```
 
-The README MUST explain that the harness defines project invariants, including which practices and changes are acceptable for anyone working on the project.
-
-### Composition
-
-```markdown
-I design specifications and instruction fragments so each project can combine them into its own rules.
-```
-
-The README MUST explain how composition makes the applicable rules explicit and avoids a hierarchy of inherited or specialized specifications.
-
-### Trust in established processes
-
-```markdown
-I establish processes and rely on the results of their checks.
-```
-
-The README MUST explain how agreed checks let developers and agents move forward without repeatedly reviewing unchanged files in full.
-
-### Adoption choices
-
-```markdown
-I built Harness so you can adopt the pieces that make sense for your project.
-```
-
-The README MUST describe the options of setting up the full vendored harness, copying individual specifications, or using the tool list to choose individual tools.
-
-### Everything as code
-
-```markdown
-My goal is to keep the whole workflow in code.
-```
+The README MUST explain that a project's harness is part of the project and evolves with it.
+It MUST explain that the harness defines project invariants, including which practices and changes are acceptable for anyone working on the project.
 
 The README MUST explain how version-controlled instructions, configuration, and procedures support working entirely from the command line.
+It MUST explain how composition makes the applicable rules explicit and avoids a hierarchy of inherited or specialized specifications.
+It MUST explain how agreed checks let developers and agents move forward without repeatedly reviewing unchanged files in full.
+It MUST describe the options of setting up the full vendored harness, copying individual specifications, or using the tool list to choose individual tools.
 
 ## Working with Harness
 
