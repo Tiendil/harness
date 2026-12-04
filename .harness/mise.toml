@@ -219,6 +219,11 @@ description = "Generate Codex roles from harness instruction fragments"
 dir = "{{ vars.harness_project_root }}"
 run = "python3 {{ vars.harness_repo_root | quote }}/bin/generate-codex-roles.py"
 
+[tasks."harness:tools"]
+description = "Run the shared harness tools CLI"
+dir = "{{ vars.harness_repo_root }}"
+run = 'python3 -m harness_tools --project-root {{ vars.harness_project_root | quote }}'
+
 [tasks."harness:codex:generate"]
 description = "Generate Codex configuration"
 dir = "{{ vars.harness_project_root }}"

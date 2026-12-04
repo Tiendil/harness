@@ -1,0 +1,14 @@
+root_module = "ignore"
+exclude = [".session/"]
+
+[[modules]]
+path = "harness_tools"
+depends_on = ["harness_tools.cli"]
+
+[[modules]]
+path = "harness_tools.cli"
+depends_on = []
+
+[[interfaces]]
+from = ["harness_tools.cli"]
+expose = ["main"]

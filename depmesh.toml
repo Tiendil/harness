@@ -31,10 +31,12 @@ input = { type = "one_of", artifacts = [
 ] }
 output = { type = "files", pattern = "@/specs/**/*.md" }
 
-# Programming content requirements apply to programming and language specifications.
+# Programming content requirements apply to software specifications.
 [[rules]]
 relation = "governed_by"
 input = { type = "any", items = [
+  { type = "glob", pattern = "@/specs/behavior/**/*.md" },
+  { type = "glob", pattern = "@/specs/harness_tools/**/*.md" },
   { type = "glob", pattern = "@/specs/programming/**/*.md" },
   { type = "glob", pattern = "@/specs/python/**/*.md" },
   { type = "glob", pattern = "@/specs/typescript/**/*.md" },
@@ -45,6 +47,8 @@ output = { type = "list", artifacts = ["@/specs/programming/content.md"] }
 relation = "governs"
 input = { type = "one_of", artifacts = ["@/specs/programming/content.md"] }
 output = { type = "union", items = [
+  { type = "files", pattern = "@/specs/behavior/**/*.md" },
+  { type = "files", pattern = "@/specs/harness_tools/**/*.md" },
   { type = "files", pattern = "@/specs/programming/**/*.md" },
   { type = "files", pattern = "@/specs/python/**/*.md" },
   { type = "files", pattern = "@/specs/typescript/**/*.md" },
@@ -114,3 +118,50 @@ output = { type = "list", artifacts = ["@/specs/typescript/tests.md"] }
 relation = "governs"
 input = { type = "one_of", artifacts = ["@/specs/typescript/tests.md"] }
 output = { type = "list", artifacts = ["@/specs/typescript/libs/vitest.md"] }
+
+# The harness tools package follows the shared code and Python specifications.
+[[rules]]
+relation = "governed_by"
+input = { type = "glob", pattern = "@/harness_tools/**/*.py" }
+output = { type = "list", artifacts = [
+  "@/specs/harness_tools/modules_and_roles.md",
+  "@/specs/programming/code.md",
+  "@/specs/python/language.md",
+] }
+
+[[rules]]
+relation = "governs"
+input = { type = "one_of", artifacts = [
+  "@/specs/harness_tools/modules_and_roles.md",
+  "@/specs/programming/code.md",
+  "@/specs/python/language.md",
+] }
+output = { type = "files", pattern = "@/harness_tools/**/*.py" }
+
+# The harness tools layout follows the shared module and role rules.
+[[rules]]
+relation = "governed_by"
+input = { type = "one_of", artifacts = ["@/specs/harness_tools/modules_and_roles.md"] }
+output = { type = "list", artifacts = ["@/specs/programming/modules_and_roles.md"] }
+
+[[rules]]
+relation = "governs"
+input = { type = "one_of", artifacts = ["@/specs/programming/modules_and_roles.md"] }
+output = { type = "list", artifacts = ["@/specs/harness_tools/modules_and_roles.md"] }
+
+# The CLI behavior specification governs both harness tools entry points.
+[[rules]]
+relation = "governed_by"
+input = { type = "any", items = [
+  { type = "one_of", artifacts = ["@/.harness/mise.toml", "@/harness_tools/__main__.py"] },
+  { type = "glob", pattern = "@/harness_tools/cli/**/*.py" },
+] }
+output = { type = "list", artifacts = ["@/specs/behavior/cli.md"] }
+
+[[rules]]
+relation = "governs"
+input = { type = "one_of", artifacts = ["@/specs/behavior/cli.md"] }
+output = { type = "union", items = [
+  { type = "list", artifacts = ["@/.harness/mise.toml", "@/harness_tools/__main__.py"] },
+  { type = "files", pattern = "@/harness_tools/cli/**/*.py" },
+] }

@@ -187,12 +187,15 @@ You MUST NOT perform the following operations without explicit instructions to d
 
 This index lists the available specifications and their goals.
 
+- `specs/behavior/cli.md` — the command-line interface for the shared harness tools.
 - `specs/documentation/changelog.md` — requirements for changelog documentation.
+- `specs/harness_tools/modules_and_roles.md` — the package layout, roles, and dependency rules for the shared harness tools.
 - `specs/meta/content.md` — requirements for the level of detail in specification contracts.
 - `specs/meta/dictionary.md` — conventions for project-level dictionaries and shared project terminology.
 - `specs/meta/directories.md` — conventions for organizing specification files into subject areas.
 - `specs/meta/format.md` — the structure and style conventions for specifications in this project.
 - `specs/meta/language.md` — language conventions for specifications and for written communication among agents and with the developer.
+- `specs/meta/project_areas.md` — the specification areas used by the shared harness.
 - `specs/programming/code.md` — conventions for program implementations.
 - `specs/programming/content.md` — content requirements for programming specifications.
 - `specs/programming/dto.md` — the responsibilities and ownership of data transfer objects in a DTO-centric architecture.
@@ -232,6 +235,8 @@ The following tasks are available to agents. This list includes task definitions
 - `mise run harness:lock:check` — Check for unapplied harness source changes
 - `mise run harness:skills:install` — Install shared harness skills
 - `mise run harness:specs:install` — Install selected shared harness specifications
+- `mise run harness:tools:build` — Build the harness tools development container image
+- `mise run harness:tools:run` — Run a command in the harness tools development container
 
 ### `donna`
 
@@ -252,7 +257,12 @@ Run `donna -p llm new-session` when the developer explicitly instructs you to st
 
 Here is a list of available workflows.
 
-No Donna workflows are configured for this repository.
+#### Harness Tools Polish Workflow
+
+Run `donna -p llm run @/workflows/polish-harness-tools.donna.md` to execute the workflow.
+
+Check Python formatting, module boundaries, code conventions, types, spelling, and CLI help for the harness tools.
+
 
 ### `depmesh`
 
@@ -304,3 +314,302 @@ GIT_EXTERNAL_DIFF="difft --display=inline --color=never --context=6" git --no-pa
 ```
 
 Use a classic line-oriented diff, such as `git --no-pager diff --no-ext-diff` or `diff -u`, only when the task explicitly requires raw line-by-line output—for example, producing a patch, inspecting exact whitespace or line endings, or supplying unified-diff input to another tool. Do not choose a classic diff merely because a change is small or limited to text.
+
+<!--
+The following specifications are included in full and apply within their stated scopes.
+-->
+
+<!-- BEGIN SPECIFICATION: specs/meta/project_areas.md -->
+
+# Shared harness specification areas
+
+## Goal of the document
+
+This document describes the specification areas used by the shared harness.
+
+## Scope
+
+This specification applies to the subject areas under `./specs/` in the shared harness checkout.
+
+## Area catalog
+
+The shared harness uses the specification areas defined in `./specs/meta/directories.md`.
+It adds the following areas.
+
+- `behavior` — Observable behavior of the shared harness tools.
+- `harness_tools` — Source organization of the shared harness Python tools.
+
+<!-- END SPECIFICATION: specs/meta/project_areas.md -->
+
+<!-- BEGIN SPECIFICATION: specs/meta/language.md -->
+
+# Language conventions
+
+## Goal of the document
+
+This document describes language conventions for specifications and for written communication among agents and with the developer.
+
+## Scope
+
+This specification applies to prose in specifications and to messages agents write to one another or to the developer.
+
+## Prose
+
+Prose SHOULD address its intended human readers and provide the context they need.
+Prose SHOULD explain or reference project knowledge that readers need to understand or act on the text.
+Prose SHOULD use a limited vocabulary of familiar words and keep sentence structures simple.
+Prose SHOULD NOT use rare, ornate, invented, or needlessly formal wording when familiar wording conveys the intended meaning.
+Simplification SHOULD preserve the technical distinctions that readers need to interpret and use the text.
+
+Established technical terms MAY be used when they communicate the intended meaning more clearly than an everyday substitute.
+Prose SHOULD explain terms and abbreviations unfamiliar to its intended readers at first use.
+The same concept SHOULD have the same name throughout a document or message, without synonyms introduced solely for stylistic variety.
+
+Each sentence SHOULD have one main point.
+Conditions and exceptions SHOULD stay close to the statements they qualify.
+Prose SHOULD prefer active voice and direct verbs such as “check.”
+A sentence SHOULD name the actor when responsibility matters.
+Long noun phrases SHOULD be rewritten when they obscure relationships between components, actions, or properties.
+A sentence SHOULD repeat a name when a pronoun or other reference could identify more than one thing.
+
+Prose SHOULD state conditions, alternatives, and the order of actions explicitly where they affect interpretation.
+Prose SHOULD state quantities, units, and bounds precisely where they affect behavior.
+Distinctions such as “all” versus “some” or “either” versus “both” SHOULD be explicit where they affect behavior.
+Vague qualifiers such as “fast,” “adequate,” or “normally” SHOULD be replaced with concrete criteria when readers need those criteria to act on or verify a statement.
+
+Prose SHOULD NOT use idioms, decorative metaphors, or promotional claims.
+Prose SHOULD NOT use rhetorical questions or filler.
+Prose SHOULD state uncertainty and missing information plainly where they affect interpretation.
+A specification or message MAY depart from these recommendations when doing so improves readability or when strict adherence would add little practical value.
+
+## Normative requirements
+
+Specifications MUST follow [RFC 2119](https://datatracker.ietf.org/doc/html/rfc2119).
+Each requirement in a specification SHOULD express one main obligation.
+Requirements in specifications SHOULD remain distinguishable from surrounding explanations and examples.
+
+<!-- END SPECIFICATION: specs/meta/language.md -->
+
+<!-- BEGIN SPECIFICATION: specs/programming/code.md -->
+
+# Programming code conventions
+
+## Goal of the document
+
+This document describes conventions for program implementations.
+
+## Scope
+
+This specification applies to program source code in all programming languages.
+It also covers retroactive application of programming specifications to existing implementations and artifacts.
+The content of programming specifications is out of scope.
+
+## Applying specifications to code
+
+Programming specifications MUST be applied to newly written code.
+Existing implementations and artifacts MUST NOT be changed retroactively to conform to a programming specification unless the developer explicitly requests the change.
+This restriction applies regardless of how the change is made, including when it is carried out by newly written code.
+
+## Enums for closed sets
+
+Project-owned closed sets of named values MUST use enums instead of primitive values or constants.
+Primitive values or constants MAY be used when exact literal values are required by a third-party interface or when the values do not represent independently named project concepts.
+
+**Rationale:** Enums make allowed values discoverable and help tools detect invalid member references.
+They also simplify refactoring.
+
+### Enum values
+
+Enums MAY omit underlying values only when the language supports enums without them and architectural contracts explicitly require that approach.
+
+Unless an established contract explicitly requires value generation, project-owned enum members with underlying values MUST define those values explicitly and MUST NOT use value generators, such as `enum.auto()` in Python.
+
+**Rationale:** Explicit values keep member identities independent from declaration order or generated naming rules.
+They also allow names to change without changing stored or externally exchanged values.
+
+Assigned persisted values MUST NOT be changed or reused for a different enum member.
+
+Enum values used in external compatibility contracts MUST NOT be changed or reused without an explicit compatibility transition.
+
+Deprecated enum members SHOULD be marked using the language's native deprecation mechanism or a `DEPRECATED` comment in the language's comment syntax, including the reason for deprecation.
+
+When choosing types for enum values, consider the enum’s architectural role.
+
+- API-boundary enums SHOULD use values required by the API contract.
+- Storage-bound enums SHOULD use values that provide performance and storage efficiency.
+- Domain-bound enums SHOULD use values that make runtime semantics clearer, simplify conversion to other representations, and avoid degrading performance.
+
+All other things being equal:
+
+- API-boundary enums SHOULD use human-readable representations, for example, strings.
+- Storage-bound enums SHOULD use compact representations, for example, integers.
+
+When converting between enum representations, such as between domain logic and an API boundary, code SHOULD use explicit conversion instead of relying on shared underlying values.
+
+### Enum processing
+
+Code that branches over an enum SHOULD prefer `match` or `switch` statements over `if`/`elif`/`else` chains when the language supports them, to make case handling easier to read and review.
+
+Code that dispatches on an enum MUST handle every member permitted at that point by the operation's contract.
+Code SHOULD use static exhaustiveness checking to verify that coverage when supported by the language or type checker.
+
+## Interface contracts
+
+Callers MUST NOT rely on behavior outside the interface’s contract, including implementation details they can see in the source code or observe at runtime.
+
+A module MAY expose a public interface before it has production callers if a current requirement calls for the capability and direct tests verify the interface’s documented contract.
+
+## Types at module boundaries
+
+Where the language supports distinct types, structured application values MUST have explicit types before crossing a module boundary.
+Untyped mappings MUST NOT be used for those values unless the data is already being prepared as a serialized representation.
+
+### Semantic primitive types
+
+Where the language supports distinct types, primitive values with a distinct domain meaning MUST use a type specific to that meaning before crossing a module boundary.
+Data model fields and public function signatures MUST use the corresponding semantic types for these values.
+
+Raw primitive types MAY be used at the following boundaries where external data is converted into or out of project types.
+
+- parsing.
+- rendering.
+- storage.
+- serialization.
+
+Raw primitive types MAY be used inside local helper code when the value has already been validated or when adding a semantic type would not improve module-boundary clarity.
+
+## Runtime type validation
+
+Functions called through project-controlled typed interfaces SHOULD treat declared parameter types as caller contracts.
+They SHOULD NOT perform runtime checks solely to verify that arguments match their declared types.
+
+Runtime validation remains appropriate at untyped or external boundaries, including the following examples.
+
+- HTTP input.
+- CLI input.
+- configuration.
+- deserialized database rows.
+- third-party responses.
+- plugin data.
+
+Code that parses external input SHOULD validate it during parsing, before constructing typed application values.
+
+The callee SHOULD NOT perform runtime validation of semantic constraints that the interface contract requires the caller to guarantee.
+The callee MUST validate the remaining semantic constraints.
+Such constraints include the following.
+
+- non-empty identifiers.
+- timezone awareness.
+- numeric ranges.
+- configured values.
+- valid cross-field combinations.
+
+Code that constructs a semantically specific typed value from raw or untyped data MUST validate the semantic invariants of that type at the construction boundary.
+Functions and methods that receive the constructed typed value MUST assume those invariants hold and MUST NOT repeat their validation.
+
+## Validation and resolution
+
+Validation functions and methods MUST only verify invariants.
+They MUST return no data on success, apart from any validation status required by their contract, and MUST signal failure through the error mechanism defined by their contract.
+
+Each validation function, method, or hook SHOULD enforce one cohesive invariant or one closely related family of constraints.
+Independent concerns SHOULD use separate validators.
+A single validator MAY examine multiple values when they jointly define one invariant.
+Separating independent validation concerns keeps invariants locally understandable, independently testable, and easier to diagnose.
+
+Validation functions and methods MUST NOT return information obtained merely as a by-product of validation through any of the following operations.
+
+- retrieval.
+- resolution.
+- transformation.
+- extraction.
+
+They MAY perform such operations internally when required to verify invariants.
+Callers that need the resulting information MUST obtain it separately, unless the operation explicitly acts as a validating constructor.
+
+Functions and methods that return whether a condition holds SHOULD use predicate-based names, such as names with `is`, `has`, or `can` prefixes in the implementation language's naming style, to make their boolean result clear to callers.
+Functions and methods whose names express predicates SHOULD return boolean results and MUST NOT signal an error for an ordinary negative result.
+
+A validation function or method MAY return a constructed value when it intentionally serves as a constructor paired with validation.
+Constructing and returning that value MUST be part of the operation's explicit contract; this exception does not permit returning dependencies resolved or information incidentally extracted during validation.
+
+Framework validation hooks whose protocols require returning the validated value or instance are exempt from the success-result restriction.
+
+## Data structure conventions
+
+Input whose order is significant SHOULD be represented with ordered collections.
+
+Sets MAY be used internally for de-duplication.
+Externally visible output order MUST be produced explicitly according to the relevant behavior or API specification.
+
+Value objects whose equality is based on their data SHOULD be immutable after construction when practical.
+Objects used for de-duplication SHOULD be hashable when practical.
+
+Outgoing serialized representations MUST be created at protocol boundaries.
+Domain logic SHOULD operate on the corresponding typed application values.
+
+Structured log data MUST use stable keys and MUST NOT contain presentation formatting.
+
+## Function boundaries
+
+A separate function or method MAY be introduced, including at a single call site, when it provides a meaningful boundary, for example by:
+
+- representing a meaningful domain operation.
+- centralizing an invariant.
+- sharing logic between call sites.
+- materially simplifying non-trivial control flow.
+
+Trivial code used at only one call site MUST remain inline when extraction would merely isolate an implementation step without providing a meaningful boundary.
+Code is trivial when its intent is clear from its operations and it neither enforces a separate invariant nor contains non-obvious control flow.
+
+## Interchangeable components
+
+When each member of a small, closed family of interchangeable components has meaningful behavior of its own, each implementation SHOULD live in a separate file, module, or package.
+Code that groups the implementations SHOULD be limited to definitions and behavior common to the family, plus code that selects or iterates over its members.
+
+## Temporary implementation code
+
+Production code intentionally introduced as a temporary bridge MUST include an adjacent `TODO` comment.
+Keeping the explanation next to the bridge makes the exception discoverable during maintenance and review and couples its removal to the code it qualifies; a separate tracked work item alone does not preserve that local context.
+The comment MUST explain why the temporary code is currently necessary and identify the concrete condition, milestone, or tracked work item after which it MUST be removed.
+Vague comments such as "remove later" are insufficient.
+The comment MUST be removed together with the temporary code.
+
+<!-- END SPECIFICATION: specs/programming/code.md -->
+
+<!-- BEGIN SPECIFICATION: specs/harness_tools/modules_and_roles.md -->
+
+# Harness tools modules and roles
+
+## Goal of the document
+
+This document describes the package layout, roles, and dependency rules for the shared harness tools.
+
+## Scope
+
+This specification applies to Python source files under `./harness_tools/` in the shared harness checkout.
+
+## File and package layout
+
+The source layout follows `./specs/programming/modules_and_roles.md`.
+Each declared module MUST use a Python package at its specified path in the shared harness checkout.
+
+## Modules
+
+- `harness_tools` owns application startup and lives at `./harness_tools/`.
+- `harness_tools.cli` owns the command-line interface, including argument parsing and command dispatch, and lives at `./harness_tools/cli/`.
+
+## Roles
+
+Each Python source file MUST have one of the following roles.
+
+- **Public** — The `__init__.py` at each declared module's package root defines that module's public Python interface. The interface MAY be empty.
+- **Private** — All other Python files contain initialization or implementation code for their owning module.
+
+## Dependencies and public interfaces
+
+Direct Python imports between modules MUST go from `harness_tools` to the Public interface of `harness_tools.cli`.
+Within a module, direct imports between roles MUST go from Public to Private.
+A Public file that exposes a Private definition MUST re-export it directly.
+
+<!-- END SPECIFICATION: specs/harness_tools/modules_and_roles.md -->

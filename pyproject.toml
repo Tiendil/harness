@@ -1,0 +1,82 @@
+[project]
+name = "harness-tools"
+version = "0.1.0"
+requires-python = ">=3.12"
+
+[dependency-groups]
+dev = [
+    "autoflake==2.3.*",
+    "black==25.1.*",
+    "codespell",
+    "flake8==7.3.*",
+    "flake8-absolute-import==1.0.*",
+    "flake8-annotations-complexity==0.1.*",
+    "flake8-bandit==4.1.*",
+    "flake8-cognitive-complexity==0.1.*",
+    "flake8-docstrings==1.7.*",
+    "flake8-eradicate==1.5.*",
+    "flake8-functions==0.0.*",
+    "flake8-print==5.0.*",
+    "flake8-pyproject==1.2.*",
+    "flake8-pytest==1.4.*",
+    "isort",
+    "mypy",
+    "pylint",
+    "tach==0.34.*",
+]
+
+[tool.uv]
+package = false
+
+[tool.isort]
+profile = "black"
+line_length = 119
+
+[tool.black]
+line-length = 119
+
+[tool.autoflake]
+in_place = true
+remove_all_unused_imports = true
+remove_unused_variables = true
+recursive = true
+
+[tool.flake8]
+ignore = [
+    "D100",
+    "D101",
+    "D102",
+    "D103",
+    "D104",
+    "D105",
+    "D106",
+    "D107",
+    "D200",
+    "D400",
+    "D401",
+    "S101",
+    "S113",
+    "S311",
+    "CFQ004",
+    "E203",
+]
+max-line-length = 119
+
+[tool.pylint.main]
+py-version = "3.12"
+persistent = false
+
+[tool.pylint.format]
+max-line-length = 119
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+implicit_reexport = true
+allow_untyped_calls = true
+disallow_any_expr = true
+show_traceback = true
+cache_dir = ".session/mypy"
+
+[tool.codespell]
+skip = "*/__pycache__/*,*/fixtures/*,*~"
