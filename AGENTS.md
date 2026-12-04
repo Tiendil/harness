@@ -188,8 +188,8 @@ You MUST NOT perform the following operations without explicit instructions to d
 This index lists the available specifications and their goals.
 
 - `specs/behavior/cli.md` — the command-line interface for the shared harness tools.
-- `specs/documentation/changelog.md` — requirements for changelog documentation.
 - `specs/harness_tools/modules_and_roles.md` — the package layout, roles, and dependency rules for the shared harness tools.
+- `specs/meta/catalog.md` — where the shared harness maintains reusable specifications and how the harness applies them.
 - `specs/meta/content.md` — requirements for the level of detail in specification contracts.
 - `specs/meta/dictionary.md` — conventions for project-level dictionaries and shared project terminology.
 - `specs/meta/directories.md` — conventions for organizing specification files into subject areas.
@@ -198,17 +198,11 @@ This index lists the available specifications and their goals.
 - `specs/meta/project_areas.md` — the specification areas used by the shared harness.
 - `specs/programming/code.md` — conventions for program implementations.
 - `specs/programming/content.md` — content requirements for programming specifications.
-- `specs/programming/dto.md` — the responsibilities and ownership of data transfer objects in a DTO-centric architecture.
 - `specs/programming/modules_and_roles.md` — how projects organize source files and code elements by module and role.
-- `specs/programming/postgresql.md` — conventions for relational schema design and SQL in PostgreSQL.
 - `specs/programming/tests.md` — conventions for organizing automated software tests and verifying program behavior.
 - `specs/python/language.md` — language-level implementation conventions for Python source code.
-- `specs/python/libs/pydantic.dto_foundation.md` — how projects use a shared Pydantic base class for their DTOs.
-- `specs/python/libs/pydantic.md` — conventions for defining and using Pydantic models.
 - `specs/python/libs/pytest.md` — conventions for writing Python tests with pytest.
 - `specs/python/tests.md` — conventions for writing and organizing Python tests.
-- `specs/typescript/libs/vitest.md` — conventions for writing tests with Vitest.
-- `specs/typescript/tests.md` — naming conventions for TypeScript tests.
 
 ## CLI Tools
 
@@ -340,6 +334,35 @@ It adds the following areas.
 - `harness_tools` — Source organization of the shared harness Python tools.
 
 <!-- END SPECIFICATION: specs/meta/project_areas.md -->
+
+<!-- BEGIN SPECIFICATION: specs/meta/catalog.md -->
+
+# Harness specification catalog
+
+## Goal of the document
+
+This document describes where the shared harness maintains reusable specifications and how the harness applies them.
+
+## Scope
+
+This specification applies to the reusable specifications in `./catalog/specs/` and the specification tree of the shared harness checkout.
+
+## Canonical sources and installed copies
+
+The canonical sources of reusable specifications MUST live under `./catalog/specs/`.
+The harness MUST install the shared specifications selected in its `.harness/config.toml` at their corresponding paths under `./specs/`.
+Authors MAY explicitly return edits from an installed copy to its canonical source.
+Specifications specific to the harness MUST live under `./specs/`.
+
+## Specification roots
+
+For the shared specification directory layout, the logical root of the catalog MUST be `./catalog/`.
+In those layout rules, `./specs/` corresponds to `./catalog/specs/`.
+The harness code and specification tree MUST follow the applicable specifications under `./specs/`.
+When an installed specification governs a reusable specification, the rule MUST cover the catalog source and its installed copy when present.
+A specification used solely to govern the catalog MUST be referenced at its canonical path.
+
+<!-- END SPECIFICATION: specs/meta/catalog.md -->
 
 <!-- BEGIN SPECIFICATION: specs/meta/language.md -->
 

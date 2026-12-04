@@ -8,11 +8,15 @@ description = "Specifications that apply to the artifact."
 id = "governs"
 description = "Specifications governed by the artifact."
 
-# General meta specifications govern every specification document.
+# Installed meta specifications govern both specification trees.
 [[rules]]
 relation = "governed_by"
-input = { type = "glob", pattern = "@/specs/**/*.md" }
+input = { type = "any", items = [
+  { type = "glob", pattern = "@/specs/**/*.md" },
+  { type = "glob", pattern = "@/catalog/specs/**/*.md" },
+] }
 output = { type = "list", artifacts = [
+  "@/specs/meta/catalog.md",
   "@/specs/meta/content.md",
   "@/specs/meta/dictionary.md",
   "@/specs/meta/directories.md",
@@ -23,13 +27,17 @@ output = { type = "list", artifacts = [
 [[rules]]
 relation = "governs"
 input = { type = "one_of", artifacts = [
+  "@/specs/meta/catalog.md",
   "@/specs/meta/content.md",
   "@/specs/meta/dictionary.md",
   "@/specs/meta/directories.md",
   "@/specs/meta/format.md",
   "@/specs/meta/language.md",
 ] }
-output = { type = "files", pattern = "@/specs/**/*.md" }
+output = { type = "union", items = [
+  { type = "files", pattern = "@/specs/**/*.md" },
+  { type = "files", pattern = "@/catalog/specs/**/*.md" },
+] }
 
 # Programming content requirements apply to software specifications.
 [[rules]]
@@ -40,6 +48,9 @@ input = { type = "any", items = [
   { type = "glob", pattern = "@/specs/programming/**/*.md" },
   { type = "glob", pattern = "@/specs/python/**/*.md" },
   { type = "glob", pattern = "@/specs/typescript/**/*.md" },
+  { type = "glob", pattern = "@/catalog/specs/programming/**/*.md" },
+  { type = "glob", pattern = "@/catalog/specs/python/**/*.md" },
+  { type = "glob", pattern = "@/catalog/specs/typescript/**/*.md" },
 ] }
 output = { type = "list", artifacts = ["@/specs/programming/content.md"] }
 
@@ -52,29 +63,38 @@ output = { type = "union", items = [
   { type = "files", pattern = "@/specs/programming/**/*.md" },
   { type = "files", pattern = "@/specs/python/**/*.md" },
   { type = "files", pattern = "@/specs/typescript/**/*.md" },
+  { type = "files", pattern = "@/catalog/specs/programming/**/*.md" },
+  { type = "files", pattern = "@/catalog/specs/python/**/*.md" },
+  { type = "files", pattern = "@/catalog/specs/typescript/**/*.md" },
 ] }
 
 # DTO architecture follows the programming code conventions for typed boundaries.
 [[rules]]
 relation = "governed_by"
-input = { type = "one_of", artifacts = ["@/specs/programming/dto.md"] }
+input = { type = "one_of", artifacts = [
+  "@/specs/programming/dto.md",
+  "@/catalog/specs/programming/dto.md",
+] }
 output = { type = "list", artifacts = ["@/specs/programming/code.md"] }
 
 [[rules]]
 relation = "governs"
 input = { type = "one_of", artifacts = ["@/specs/programming/code.md"] }
-output = { type = "list", artifacts = ["@/specs/programming/dto.md"] }
+output = { type = "union", items = [
+  { type = "files", pattern = "@/specs/programming/dto.md" },
+  { type = "files", pattern = "@/catalog/specs/programming/dto.md" },
+] }
 
 # The Pydantic DTO foundation follows the shared DTO architecture.
 [[rules]]
 relation = "governed_by"
-input = { type = "one_of", artifacts = ["@/specs/python/libs/pydantic.dto_foundation.md"] }
-output = { type = "list", artifacts = ["@/specs/programming/dto.md"] }
+input = { type = "one_of", artifacts = ["@/catalog/specs/python/libs/pydantic.dto_foundation.md"] }
+output = { type = "list", artifacts = ["@/catalog/specs/programming/dto.md"] }
 
 [[rules]]
 relation = "governs"
-input = { type = "one_of", artifacts = ["@/specs/programming/dto.md"] }
-output = { type = "list", artifacts = ["@/specs/python/libs/pydantic.dto_foundation.md"] }
+input = { type = "one_of", artifacts = ["@/catalog/specs/programming/dto.md"] }
+output = { type = "list", artifacts = ["@/catalog/specs/python/libs/pydantic.dto_foundation.md"] }
 
 # Shared test conventions govern the language and framework test specifications.
 [[rules]]
@@ -84,40 +104,54 @@ input = { type = "one_of", artifacts = [
   "@/specs/python/libs/pytest.md",
   "@/specs/typescript/tests.md",
   "@/specs/typescript/libs/vitest.md",
+  "@/catalog/specs/python/tests.md",
+  "@/catalog/specs/python/libs/pytest.md",
+  "@/catalog/specs/typescript/tests.md",
+  "@/catalog/specs/typescript/libs/vitest.md",
 ] }
 output = { type = "list", artifacts = ["@/specs/programming/tests.md"] }
 
 [[rules]]
 relation = "governs"
 input = { type = "one_of", artifacts = ["@/specs/programming/tests.md"] }
-output = { type = "list", artifacts = [
-  "@/specs/python/tests.md",
-  "@/specs/python/libs/pytest.md",
-  "@/specs/typescript/tests.md",
-  "@/specs/typescript/libs/vitest.md",
+output = { type = "union", items = [
+  { type = "files", pattern = "@/specs/python/tests.md" },
+  { type = "files", pattern = "@/specs/python/libs/pytest.md" },
+  { type = "files", pattern = "@/specs/typescript/tests.md" },
+  { type = "files", pattern = "@/specs/typescript/libs/vitest.md" },
+  { type = "files", pattern = "@/catalog/specs/python/tests.md" },
+  { type = "files", pattern = "@/catalog/specs/python/libs/pytest.md" },
+  { type = "files", pattern = "@/catalog/specs/typescript/tests.md" },
+  { type = "files", pattern = "@/catalog/specs/typescript/libs/vitest.md" },
 ] }
 
 # The pytest specification follows the Python test conventions.
 [[rules]]
 relation = "governed_by"
-input = { type = "one_of", artifacts = ["@/specs/python/libs/pytest.md"] }
+input = { type = "one_of", artifacts = [
+  "@/specs/python/libs/pytest.md",
+  "@/catalog/specs/python/libs/pytest.md",
+] }
 output = { type = "list", artifacts = ["@/specs/python/tests.md"] }
 
 [[rules]]
 relation = "governs"
 input = { type = "one_of", artifacts = ["@/specs/python/tests.md"] }
-output = { type = "list", artifacts = ["@/specs/python/libs/pytest.md"] }
+output = { type = "union", items = [
+  { type = "files", pattern = "@/specs/python/libs/pytest.md" },
+  { type = "files", pattern = "@/catalog/specs/python/libs/pytest.md" },
+] }
 
 # The Vitest specification follows the TypeScript test conventions.
 [[rules]]
 relation = "governed_by"
-input = { type = "one_of", artifacts = ["@/specs/typescript/libs/vitest.md"] }
-output = { type = "list", artifacts = ["@/specs/typescript/tests.md"] }
+input = { type = "one_of", artifacts = ["@/catalog/specs/typescript/libs/vitest.md"] }
+output = { type = "list", artifacts = ["@/catalog/specs/typescript/tests.md"] }
 
 [[rules]]
 relation = "governs"
-input = { type = "one_of", artifacts = ["@/specs/typescript/tests.md"] }
-output = { type = "list", artifacts = ["@/specs/typescript/libs/vitest.md"] }
+input = { type = "one_of", artifacts = ["@/catalog/specs/typescript/tests.md"] }
+output = { type = "list", artifacts = ["@/catalog/specs/typescript/libs/vitest.md"] }
 
 # The harness tools package follows the shared code and Python specifications.
 [[rules]]

@@ -11,6 +11,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, assert_never
 
+from harness_catalog import catalog_selections
 from worker_roles import load_worker_roles
 
 
@@ -40,23 +41,6 @@ def agent_task_sources(project_root: Path) -> set[Path]:
     return sources
 
 
-def installed_sources(config: dict[str, Any], harness_root: Path) -> set[Path]:
-    specifications = config.get("specifications", {}).get("specs", [])
-    if "specifications" not in config:
-        specifications = config.get("specs", [])
-    sources = {harness_root / "specs" / name for name in specifications}
-    workflows = config.get("workflows", {}).get("fragments", [])
-    sources.update(harness_root / "workflows" / name for name in workflows)
-
-    for name in config.get("skills", []):
-        skill = harness_root / ".agents/skills" / name
-        if skill.is_dir():
-            sources.update(path for path in skill.rglob("*") if path.is_file())
-        else:
-            sources.add(skill)
-    return sources
-
-
 def source_hashes(project_root: Path, harness_root: Path) -> dict[str, str]:
     config_path = project_root / ".harness/config.toml"
     with config_path.open("rb") as config_file:
@@ -65,9 +49,11 @@ def source_hashes(project_root: Path, harness_root: Path) -> dict[str, str]:
     sources = {
         config_path,
         harness_root / ".harness/AGENTS.md.tera",
-        harness_root / ".harness/codex/config.toml",
-        project_root / ".harness/codex/config.toml",
+        harness_root / "catalog/codex/config.toml",
     }
+    codex_overrides = project_root / ".harness/codex/config.toml"
+    if codex_overrides.is_file():
+        sources.add(codex_overrides)
     agents_md = config["agents_md"]
     sources.update(project_root / name for name in agents_md["fragments"])
     sources.update(project_root / name for name in agents_md.get("embedded_specs", []))
@@ -87,8 +73,10 @@ def source_hashes(project_root: Path, harness_root: Path) -> dict[str, str]:
         # A project-relative reference can point outside the checkout.
         sources.add(resolved if resolved.is_relative_to(project_root) else path)
 
-    if harness_root != project_root:
-        sources.update(installed_sources(config, harness_root))
+    installed_files = [
+        pair for selection in catalog_selections(config, harness_root, project_root) for pair in selection.files()
+    ]
+    sources.update(path for pair in installed_files for path in pair)
 
     for name in ("mise.toml", ".miserc.toml"):
         path = project_root / name
@@ -101,6 +89,17 @@ def source_hashes(project_root: Path, harness_root: Path) -> dict[str, str]:
         name = path.relative_to(project_root).as_posix()
         with path.open("rb") as source_file:
             hashes[name] = hashlib.file_digest(source_file, "sha256").hexdigest()
+
+    drift = []
+    for source, installed in installed_files:
+        source_name = source.relative_to(project_root).as_posix()
+        installed_name = installed.relative_to(project_root).as_posix()
+        if hashes[source_name] != hashes[installed_name]:
+            drift.append(f"  {installed_name} differs from {source_name}")
+    if drift:
+        details = "\n".join(drift)
+        raise ValueError(f"Installed catalog files differ from their sources:\n{details}")
+
     return hashes
 
 

@@ -178,7 +178,7 @@ kind = "donna.lib.request_action"
 Fix the issues reported by Flake8, then rerun the checks.
 {{ donna.lib.goto("check_isort") }}
 
-{{ donna.lib.include("@/workflows/polish/python/flake8.md") }}
+{{ donna.lib.include("@/.harness/workflows/polish/python/flake8.md") }}
 
 ## Check Python conventions with Pylint
 
@@ -248,7 +248,7 @@ kind = "donna.lib.request_action"
 Fix the issues reported by mypy, then rerun the checks.
 {{ donna.lib.goto("check_isort") }}
 
-{{ donna.lib.include("@/workflows/polish/python/mypy.md") }}
+{{ donna.lib.include("@/.harness/workflows/polish/python/mypy.md") }}
 
 ## Check spelling with codespell
 

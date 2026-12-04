@@ -40,153 +40,23 @@ printf '%s\n' "$generated_agents" > {{ vars.harness_project_root | quote }}/AGEN
 tags = ["agent"]
 description = "Install shared harness skills"
 dir = "{{ vars.harness_project_root }}"
-env = { HARNESS_SKILLS = '{{ read_toml(path=vars.harness_project_root ~ "/.harness/config.toml")["skills"] | default(value=[]) | join(sep="\n") }}' }
-run = '''
-set -eu
-
-if [ {{ vars.harness_repo_root | quote }} = {{ vars.harness_project_root | quote }} ]; then
-  exit 0
-fi
-
-mkdir -p .agents/skills
-
-printf '%s\n' "$HARNESS_SKILLS" |
-  rsync --archive --recursive --itemize-changes \
-    --files-from=- \
-    -- \
-    {{ vars.harness_repo_root | quote }}/.agents/skills/ \
-    .agents/skills/
-'''
-
-[task_templates."harness:copy-files"]
-dir = "{{ vars.harness_project_root }}"
-run = '''
-python3 - {{ vars.harness_repo_root | quote }} {{ vars.harness_project_root | quote }} \
-  {{ vars.harness_copy_direction | quote }} {{ vars.harness_copy_inputs | quote }} <<'PY'
-import json
-import subprocess
-import sys
-import tomllib
-from enum import StrEnum
-from pathlib import Path
-
-
-class CopyDirection(StrEnum):
-    INSTALL = "install"
-    RETURN = "return"
-
-
-harness_root = Path(sys.argv[1])
-project_root = Path(sys.argv[2])
-if harness_root == project_root:
-    raise SystemExit(0)
-
-direction = CopyDirection(sys.argv[3])
-copy_inputs = json.loads(sys.argv[4])
-with (project_root / ".harness/config.toml").open("rb") as config_file:
-    config = tomllib.load(config_file)
-
-for copy_input in copy_inputs:
-    section_name = copy_input["section"]
-    section = config.get(section_name, {})
-    legacy_files_key = copy_input.get("legacy_files_key")
-    if legacy_files_key is not None and section_name not in config:
-        files = config.get(legacy_files_key, [])
-    else:
-        files = section.get(copy_input["files_key"], [])
-    if not files:
-        continue
-
-    configured_root = section.get("root", copy_input["default_root"])
-    project_directory = project_root / f"./{configured_root}"
-    harness_directory = harness_root / copy_input["harness_directory"]
-    match direction:
-        case CopyDirection.INSTALL:
-            source_directory, destination_directory = harness_directory, project_directory
-        case CopyDirection.RETURN:
-            source_directory, destination_directory = project_directory, harness_directory
-
-    destination_directory.mkdir(parents=True, exist_ok=True)
-    result = subprocess.run(
-        [
-            "rsync",
-            "--archive",
-            "--relative",
-            "--checksum",
-            "--itemize-changes",
-            "--files-from=-",
-            "--",
-            f"{source_directory}/",
-            f"{destination_directory}/",
-        ],
-        input="\n".join(files) + "\n",
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0:
-        raise SystemExit(result.returncode)
-PY
-'''
+run = 'python3 {{ vars.harness_repo_root | quote }}/bin/harness_catalog.py install skills'
 
 [tasks."harness:specs:install"]
 tags = ["agent"]
 description = "Install selected shared harness specifications"
-extends = "harness:copy-files"
-
-[tasks."harness:specs:install".vars]
-harness_copy_direction = "install"
-harness_copy_inputs = '''
-[
-  {
-    "section": "specifications",
-    "files_key": "specs",
-    "default_root": "specs",
-    "harness_directory": "specs",
-    "legacy_files_key": "specs"
-  }
-]
-'''
+dir = "{{ vars.harness_project_root }}"
+run = 'python3 {{ vars.harness_repo_root | quote }}/bin/harness_catalog.py install specs'
 
 [tasks."harness:workflows:install"]
 description = "Install selected shared harness workflow fragments"
-extends = "harness:copy-files"
-
-[tasks."harness:workflows:install".vars]
-harness_copy_direction = "install"
-harness_copy_inputs = '''
-[
-  {
-    "section": "workflows",
-    "files_key": "fragments",
-    "default_root": ".harness/workflows",
-    "harness_directory": "workflows"
-  }
-]
-'''
+dir = "{{ vars.harness_project_root }}"
+run = 'python3 {{ vars.harness_repo_root | quote }}/bin/harness_catalog.py install workflows'
 
 [tasks."harness:specs:return"]
-description = "Copy imported specifications and workflow fragments back to the shared harness repository"
-extends = "harness:copy-files"
-
-[tasks."harness:specs:return".vars]
-harness_copy_direction = "return"
-harness_copy_inputs = '''
-[
-  {
-    "section": "specifications",
-    "files_key": "specs",
-    "default_root": "specs",
-    "harness_directory": "specs",
-    "legacy_files_key": "specs"
-  },
-  {
-    "section": "workflows",
-    "files_key": "fragments",
-    "default_root": ".harness/workflows",
-    "harness_directory": "workflows"
-  }
-]
-'''
+description = "Copy imported specifications and workflow fragments back to the shared catalog"
+dir = "{{ vars.harness_project_root }}"
+run = 'python3 {{ vars.harness_repo_root | quote }}/bin/harness_catalog.py return specs workflows'
 
 [tasks."harness:mcp:playwright"]
 description = "Run Playwright MCP in a temporary Docker container"
@@ -253,10 +123,11 @@ def as_toml(value):
 
 harness_root = Path(sys.argv[1]).resolve()
 project_root = Path(sys.argv[2]).resolve()
-source = Path(".harness/codex/config.toml")
-config = tomllib.loads((harness_root / source).read_text(encoding="utf-8"))
-if project_root != harness_root:
-    config.update(tomllib.loads((project_root / source).read_text(encoding="utf-8")))
+defaults = harness_root / "catalog/codex/config.toml"
+overrides = project_root / ".harness/codex/config.toml"
+config = tomllib.loads(defaults.read_text(encoding="utf-8"))
+if overrides.is_file():
+    config.update(tomllib.loads(overrides.read_text(encoding="utf-8")))
 
 harness_settings = tomllib.loads((project_root / ".harness/config.toml").read_text(encoding="utf-8"))
 enabled_mcp_servers = harness_settings.get("codex", {}).get("enabled_mcp_servers", [])
@@ -285,12 +156,12 @@ PY
 tags = ["agent"]
 description = "Regenerate harness"
 dir = "{{ vars.harness_project_root }}"
-depends = [
-  "harness:agents.md:generate",
-  "harness:codex:generate",
-  "harness:codex:roles:generate",
-  "harness:skills:install",
-  "harness:lock:check",
+run = [
+  "mise run harness:skills:install",
+  "mise run harness:agents.md:generate",
+  "mise run harness:codex:generate",
+  "mise run harness:codex:roles:generate",
+  "mise run harness:lock:check",
 ]
 
 [tasks."harness:lock:check"]

@@ -1,17 +1,11 @@
 #!/usr/bin/env python3
 """Validate AGENTS.md fragment selections from the current repository root."""
 
+import os
 import sys
 import tomllib
 from collections import Counter
 from pathlib import Path
-
-FRAGMENT_ROOTS = (
-    Path("agents.md.d"),
-    Path(".harness/agents.md.d"),
-    Path(".vendor/shared-harness/agents.md.d"),
-)
-
 
 def fail(errors: list[str]) -> int:
     print("AGENTS.md fragment validation failed:", file=sys.stderr)
@@ -48,9 +42,15 @@ def main() -> int:
         if duplicates:
             errors.append(f"Duplicate entries in agents_md.{field}:\n" + "\n".join(f"- {path}" for path in duplicates))
 
+    catalog_fragments = Path(__file__).resolve().parents[1] / "catalog/agents.md.d"
+    fragment_roots = (
+        Path("agents.md.d"),
+        Path(".harness/agents.md.d"),
+        Path(os.path.relpath(catalog_fragments, Path.cwd())),
+    )
     accessible = {
         path.as_posix()
-        for directory in FRAGMENT_ROOTS
+        for directory in fragment_roots
         for path in directory.rglob("*.md")
         if path.is_file()
     }
@@ -67,7 +67,7 @@ def main() -> int:
             "Configured paths are not accessible Markdown fragments under the fragment roots:\n"
             + "\n".join(f"- {path}" for path in unavailable)
             + "\nFragment roots: "
-            + ", ".join(str(directory) for directory in FRAGMENT_ROOTS)
+            + ", ".join(str(directory) for directory in fragment_roots)
         )
 
     undecided = sorted(accessible - included - skipped)
