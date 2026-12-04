@@ -11,6 +11,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, assert_never
 
+from worker_roles import load_worker_roles
+
 
 class Mode(StrEnum):
     CHECK = "check"
@@ -72,11 +74,18 @@ def source_hashes(project_root: Path, harness_root: Path) -> dict[str, str]:
     specifications_root = project_root / config.get("specifications", {}).get("root", "specs")
     sources.update(path for path in specifications_root.rglob("*.md") if path.is_file())
 
-    for role in config.get("roles", {}).get("role", []):
-        description = role["description"]
-        if isinstance(description, dict):
-            sources.add(project_root / description["file"])
-        sources.update(project_root / name for name in role["fragments"])
+    role_sources = set()
+    for role in load_worker_roles(project_root, config):
+        if role.preset is not None:
+            role_sources.add(role.preset)
+        if isinstance(role.description, Path):
+            role_sources.add(role.description)
+        role_sources.update(role.fragments)
+
+    for path in role_sources:
+        resolved = path.resolve(strict=True)
+        # A project-relative reference can point outside the checkout.
+        sources.add(resolved if resolved.is_relative_to(project_root) else path)
 
     if harness_root != project_root:
         sources.update(installed_sources(config, harness_root))
