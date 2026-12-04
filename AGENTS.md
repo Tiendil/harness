@@ -188,6 +188,7 @@ You MUST NOT perform the following operations without explicit instructions to d
 This index lists the available specifications and their goals.
 
 - `specs/documentation/changelog.md` — requirements for changelog documentation.
+- `specs/documentation/readme.md` — the audience, structure, and content of the Harness README.
 - `specs/meta/content.md` — requirements for the level of detail in specification contracts.
 - `specs/meta/dictionary.md` — conventions for project-level dictionaries and shared project terminology.
 - `specs/meta/directories.md` — conventions for organizing specification files into subject areas.
