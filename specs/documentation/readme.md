@@ -57,7 +57,7 @@ The README MUST reproduce that wording verbatim in the corresponding topic.
 ## Introduction
 
 ```markdown
-This is my personal harness constructor.
+This is my harness constructor.
 It provides reusable components for building project-specific harnesses.
 ```
 

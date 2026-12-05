@@ -1,6 +1,6 @@
 # Harness
 
-This is my personal harness constructor.
+This is my harness constructor.
 It provides reusable components for building project-specific harnesses.
 
 ## Why a separate repository
