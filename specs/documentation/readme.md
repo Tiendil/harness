@@ -23,7 +23,7 @@ It SHOULD summarize procedures and link to the relevant files or tool documentat
 The README MUST start with a single h1 containing the project name, followed by introductory prose.
 It MUST cover these topics in order.
 
-1. Introduction — what Harness provides.
+1. Introduction — what Harness provides and key repository terms.
 2. Philosophy — the principles behind Harness.
 3. Base entities — the five kinds of artifacts and their roles.
 4. Harness structure — the target and source repository layouts, building blocks, and configuration.
@@ -60,6 +60,11 @@ The README MUST reproduce that wording verbatim in the corresponding topic.
 ```markdown
 This is my harness constructor.
 It provides reusable components for building project-specific harnesses.
+
+Throughout this README, I use two terms:
+
+- **harness repo** — this repo.
+- **target repo** — a repo that uses components from the harness repo to construct its own harness.
 ```
 
 ## Philosophy
@@ -90,7 +95,7 @@ The harness deals with the following entities:
 
 **It is important to understand the differences between Specifications, Skills, and Workflows.**
 
-Current skills have two significant problems:
+Skills have two significant problems:
 
 - Agents "randomly" choose whether to use a skill or not.
   This leads to inconsistent results because some changes may be applied by a skill, while others may not.
@@ -107,8 +112,7 @@ To solve these problems, I've introduced two approaches:
 
 ## Harness structure
 
-The README MUST introduce a target repository as a repository that adopts some or all of Harness.
-It MUST use the subsection names and order below.
+The README MUST use the subsection names and order below.
 
 ### Target repository layout
 

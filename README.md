@@ -3,6 +3,11 @@
 This is my harness constructor.
 It provides reusable components for building project-specific harnesses.
 
+Throughout this README, I use two terms:
+
+- **harness repo** — this repo.
+- **target repo** — a repo that uses components from the harness repo to construct its own harness.
+
 ## Philosophy
 
 - **Unix way** — Prefer tools that "do one thing and do it well".
@@ -28,7 +33,7 @@ The harness deals with the following entities:
 
 **It is important to understand the differences between Specifications, Skills, and Workflows.**
 
-Current skills have two significant problems:
+Skills have two significant problems:
 
 - Agents "randomly" choose whether to use a skill or not.
   This leads to inconsistent results because some changes may be applied by a skill, while others may not.
@@ -43,8 +48,6 @@ To solve these problems, I've introduced two approaches:
   Agents execute workflows via the [donna](https://github.com/Tiendil/donna) tool — Donna controls execution flow and asks agents to perform actions only when they are required by the workflow.
 
 ## Harness structure
-
-A target repository is a repository that adopts some or all of Harness.
 
 ### Target repository layout
 
