@@ -5,7 +5,8 @@ kind = "donna.lib.workflow"
 start_operation_id = "check_isort"
 ```
 
-Check Python formatting, module boundaries, code conventions, types, spelling, and CLI help for the harness tools.
+Check Python formatting, module boundaries, code conventions, types, spelling, and CLI help.
+Run the harness tools tests.
 
 ## Check import formatting with isort
 
@@ -291,7 +292,7 @@ id = "check_cli_help"
 kind = "donna.lib.run_script"
 save_stdout_to = "cli_help_stdout"
 save_stderr_to = "cli_help_stderr"
-goto_on_success = "finish"
+goto_on_success = "run_tests"
 goto_on_failure = "fix_cli_help"
 ```
 
@@ -316,6 +317,40 @@ kind = "donna.lib.request_action"
 ```
 
 Fix the CLI help failure reported above, then rerun the checks.
+{{ donna.lib.goto("check_isort") }}
+
+## Run harness tools tests
+
+```toml donna
+id = "run_tests"
+kind = "donna.lib.run_script"
+save_stdout_to = "tests_stdout"
+save_stderr_to = "tests_stderr"
+goto_on_success = "finish"
+goto_on_failure = "fix_tests"
+```
+
+```bash donna script
+#!/usr/bin/env bash
+
+set -e
+
+mise run test:harness-tools
+```
+
+## Fix test failures
+
+```toml donna
+id = "fix_tests"
+kind = "donna.lib.request_action"
+```
+
+```text
+{{ donna.lib.task_variable("tests_stdout") }}
+{{ donna.lib.task_variable("tests_stderr") }}
+```
+
+Fix the test failure reported above, then rerun the checks.
 {{ donna.lib.goto("check_isort") }}
 
 ## Finish

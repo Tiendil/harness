@@ -28,8 +28,12 @@ A module MUST own the definitions and behavior specific to its responsibility.
 - `harness_tools.codex` owns worker preset resolution and generation of Codex configuration and roles.
 - `harness_tools.core` owns shared domain-neutral technical functionality.
 - `harness_tools.domain` owns shared harness concepts and rules.
+- `harness_tools.donna` owns interaction with Donna, including workflow discovery.
 - `harness_tools.lock` owns the harness lock input inventory, detects catalog drift, and checks and records `.harness/version.lock`.
-- `harness_tools.project` owns the harness and target checkout context, the common harness configuration loader, and discovery of the target checkout's agent-tagged mise tasks.
+- `harness_tools.markdown` owns Markdown file discovery, reading, and section extraction independently of harness-specific document conventions.
+- `harness_tools.mise` owns interaction with mise, including discovery of agent-tagged tasks and application of dotfiles.
+- `harness_tools.project` owns the harness and target checkout context, the typed harness configuration schema, and its loading and validation. See `./specs/behavior/configuration.md`.
+- `harness_tools.specifications` owns discovery of installed specifications and extraction and validation of their metadata.
 
 ## Roles
 
@@ -40,7 +44,7 @@ Each Python source file MUST have one of the following roles.
 - **Entities** — `entities.py` defines types and values that represent its module's concepts.
 - **Operations** — `operations.py` implements interactions with the filesystem and external tools.
 - **Settings** — `settings.py` defines how its module loads and validates its configuration.
-- **Tests** — Python files under `tests/` contain their owning module's tests and test support code.
+- **Tests** — Python files in the module's `tests` subpackage contain its tests and test support code.
   Harness tools tests MUST use pytest.
   Files with the Tests role MUST follow `./specs/python/libs/pytest.md`.
 - **Public** — The `__init__.py` at each declared module's package root defines that module's public Python interface.
@@ -53,11 +57,12 @@ Every declared module MAY contain files with the Public, Private, and Tests role
 
 The following subpackages of `harness_tools` MAY also contain files with the listed roles.
 
-- `core` — Entities and Operations.
+- `core`, `donna`, and `mise` — Entities and Operations.
 - `domain` — Domain and Entities.
-- `project` — Entities, Operations, and Settings.
-- `catalog` and `codex` — Domain, Entities, Operations, and Settings.
-- `agents_md` and `lock` — Domain, Entities, and Operations.
+- `project` — Entities and Settings.
+- `codex` — Domain, Entities, Operations, and Settings.
+- `catalog`, `lock`, and `specifications` — Domain, Entities, and Operations.
+- `agents_md` and `markdown` — Domain and Operations.
 
 ## Dependencies and public interfaces
 
@@ -80,14 +85,30 @@ Other imports within that scope are allowed only when their direction is listed 
 - Tests — Domain, Entities, Operations, Public, and Settings.
 - Public and Private — Domain, Entities, Operations, and Settings.
 
-### Module dependencies
+### Module kinds
 
-A dependency between modules is allowed only when this specification permits its direction.
+#### Definitions
+
+- **Foundational modules** provide shared technical functionality or foundational harness concepts.
+- **Shared-service modules** provide reusable access to project configuration, external tools, and installed specifications.
+- **Domain-level modules** implement individual harness capabilities.
+- **Coordination modules** coordinate and verify inputs across harness capabilities.
+- **Edge modules** own application startup and the command-line interface.
+
+#### Membership
+
+The kinds below are ordered from the highest to the lowest dependency layer.
 Names other than `harness_tools` refer to its subpackages.
 
-- `harness_tools` — `cli`.
-- `domain` — `core`.
-- `project` — `core` and `domain`.
-- `catalog`, `agents_md`, and `codex` — `core`, `domain`, and `project`.
-- `lock` — `core`, `domain`, `project`, `catalog`, `agents_md`, and `codex`.
-- `cli` — `core`, `domain`, `project`, `catalog`, `agents_md`, `codex`, and `lock`.
+- Edge — `harness_tools` and `cli`.
+- Coordination — `lock`.
+- Domain-level — `catalog`, `codex`, and `agents_md`.
+- Shared-service — `project`, `mise`, `donna`, and `specifications`.
+- Foundational — `core`, `domain`, and `markdown`.
+
+### Module dependencies
+
+A module dependency MUST go to a module of the same kind or a lower kind.
+The layers in `tach.toml` MUST follow the kind membership and order defined above.
+Each permitted direct module dependency MUST be declared explicitly in `tach.toml`.
+The startup module `harness_tools` MAY depend only on `harness_tools.cli`.

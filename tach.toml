@@ -1,14 +1,101 @@
 root_module = "ignore"
 exclude = [".session/"]
+layers_explicit_depends_on = true
+forbid_circular_dependencies = true
+
+layers = [
+    "edge",
+    "coordination",
+    "domain_level",
+    "shared_services",
+    "foundation",
+]
 
 [[modules]]
 path = "harness_tools"
 depends_on = ["harness_tools.cli"]
+layer = "edge"
 
 [[modules]]
 path = "harness_tools.cli"
-depends_on = []
+depends_on = [
+    "harness_tools.agents_md",
+    "harness_tools.catalog",
+    "harness_tools.codex",
+    "harness_tools.core",
+    "harness_tools.domain",
+    "harness_tools.lock",
+    "harness_tools.project",
+]
+layer = "edge"
 
-[[interfaces]]
-from = ["harness_tools.cli"]
-expose = ["main"]
+[[modules]]
+path = "harness_tools.core"
+depends_on = []
+layer = "foundation"
+
+[[modules]]
+path = "harness_tools.domain"
+depends_on = ["harness_tools.core"]
+layer = "foundation"
+
+[[modules]]
+path = "harness_tools.markdown"
+depends_on = ["harness_tools.core"]
+layer = "foundation"
+
+[[modules]]
+path = "harness_tools.project"
+depends_on = ["harness_tools.core", "harness_tools.domain"]
+layer = "shared_services"
+
+[[modules]]
+path = "harness_tools.mise"
+depends_on = ["harness_tools.core", "harness_tools.domain"]
+layer = "shared_services"
+
+[[modules]]
+path = "harness_tools.donna"
+depends_on = ["harness_tools.core", "harness_tools.domain"]
+layer = "shared_services"
+
+[[modules]]
+path = "harness_tools.specifications"
+depends_on = ["harness_tools.core", "harness_tools.domain", "harness_tools.markdown"]
+layer = "shared_services"
+
+[[modules]]
+path = "harness_tools.agents_md"
+depends_on = [
+    "harness_tools.core",
+    "harness_tools.domain",
+    "harness_tools.donna",
+    "harness_tools.markdown",
+    "harness_tools.mise",
+    "harness_tools.project",
+    "harness_tools.specifications",
+]
+layer = "domain_level"
+
+[[modules]]
+path = "harness_tools.catalog"
+depends_on = ["harness_tools.core", "harness_tools.domain", "harness_tools.project"]
+layer = "domain_level"
+
+[[modules]]
+path = "harness_tools.codex"
+depends_on = ["harness_tools.core", "harness_tools.domain", "harness_tools.project"]
+layer = "domain_level"
+
+[[modules]]
+path = "harness_tools.lock"
+depends_on = [
+    "harness_tools.agents_md",
+    "harness_tools.catalog",
+    "harness_tools.codex",
+    "harness_tools.core",
+    "harness_tools.domain",
+    "harness_tools.mise",
+    "harness_tools.project",
+]
+layer = "coordination"

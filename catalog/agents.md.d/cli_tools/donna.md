@@ -1,4 +1,3 @@
-
 ### `donna`
 
 Use Donna to run project-local deterministic workflows.
@@ -19,32 +18,14 @@ Run `donna -p llm new-session` when the developer explicitly instructs you to st
 Here is a list of available workflows.
 
 <!-- [[[cog
-import json
-import shlex
-import subprocess
 from pathlib import Path
 
 import cog
 
-if Path("donna.toml").is_file():
-    result = subprocess.run(
-        ["donna", "-p", "automation", "--config", "donna.toml", "list"],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    for line in result.stdout.splitlines():
-        workflow = json.loads(line)
-        if workflow.get("artifact_kind") != "donna.lib.workflow":
-            continue
-        command = shlex.join(["donna", "-p", "llm", "run", workflow["artifact_id"]])
-        cog.outl(f"#### {workflow['artifact_title']}")
-        cog.outl()
-        cog.outl(f"Run `{command}` to execute the workflow.")
-        cog.outl()
-        cog.outl(workflow["content"])
-        cog.outl()
-else:
-    cog.outl("No Donna workflows are configured for this repository.")
+from harness_tools.agents_md import donna_index_lines
+from harness_tools.project import discover_checkout
+
+for line in donna_index_lines(discover_checkout(Path.cwd())):
+    cog.outl(line)
 ]]] -->
 <!-- [[[end]]] -->

@@ -60,3 +60,9 @@ run = "mise run harness:tools:run -- codespell --toml pyproject.toml harness_too
 description = "Check harness tools CLI help"
 dir = "{{ vars.harness_project_root }}"
 run = "mise run harness:tools:run -- python -m harness_tools --help"
+
+[tasks."test:harness-tools"]
+tags = ["agent"]
+description = "Run harness tools tests"
+dir = "{{ vars.harness_project_root }}"
+run = "mise run harness:tools:run -- python -m pytest harness_tools"

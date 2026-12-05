@@ -172,6 +172,25 @@ input = { type = "one_of", artifacts = [
 ] }
 output = { type = "files", pattern = "@/harness_tools/**/*.py" }
 
+# Colocated Python tests follow the installed testing specifications.
+[[rules]]
+relation = "governed_by"
+input = { type = "glob", pattern = "@/harness_tools/**/tests/**/*.py" }
+output = { type = "list", artifacts = [
+  "@/specs/programming/tests.md",
+  "@/specs/python/tests.md",
+  "@/specs/python/libs/pytest.md",
+] }
+
+[[rules]]
+relation = "governs"
+input = { type = "one_of", artifacts = [
+  "@/specs/programming/tests.md",
+  "@/specs/python/tests.md",
+  "@/specs/python/libs/pytest.md",
+] }
+output = { type = "files", pattern = "@/harness_tools/**/tests/**/*.py" }
+
 # The harness tools layout follows the shared module and role rules.
 [[rules]]
 relation = "governed_by"
@@ -182,6 +201,35 @@ output = { type = "list", artifacts = ["@/specs/programming/modules_and_roles.md
 relation = "governs"
 input = { type = "one_of", artifacts = ["@/specs/programming/modules_and_roles.md"] }
 output = { type = "list", artifacts = ["@/specs/harness_tools/modules_and_roles.md"] }
+
+# The configuration specification governs the schema, its consumers, and configured settings.
+[[rules]]
+relation = "governed_by"
+input = { type = "any", items = [
+  { type = "one_of", artifacts = [
+    "@/.harness/config.toml",
+    "@/harness_tools/catalog/domain.py",
+    "@/harness_tools/agents_md/domain.py",
+    "@/harness_tools/codex/settings.py",
+  ] },
+  { type = "glob", pattern = "@/harness_tools/project/**/*.py" },
+  { type = "glob", pattern = "@/catalog/workers/presets/*.toml" },
+] }
+output = { type = "list", artifacts = ["@/specs/behavior/configuration.md"] }
+
+[[rules]]
+relation = "governs"
+input = { type = "one_of", artifacts = ["@/specs/behavior/configuration.md"] }
+output = { type = "union", items = [
+  { type = "list", artifacts = [
+    "@/.harness/config.toml",
+    "@/harness_tools/catalog/domain.py",
+    "@/harness_tools/agents_md/domain.py",
+    "@/harness_tools/codex/settings.py",
+  ] },
+  { type = "files", pattern = "@/harness_tools/project/**/*.py" },
+  { type = "files", pattern = "@/catalog/workers/presets/*.toml" },
+] }
 
 # The CLI behavior specification governs both harness tools entry points.
 [[rules]]
