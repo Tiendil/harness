@@ -26,8 +26,11 @@ It MUST cover these topics in order.
 1. Introduction — what Harness provides and who maintains it.
 2. Why a separate repository — common parts across different project harnesses.
 3. Philosophy — the principles behind Harness.
-4. Working with Harness — how projects adopt Harness and develop their own practices.
-5. Base entities — the four kinds of artifacts and their roles.
+4. Base entities — the five kinds of artifacts and their roles.
+5. Working with Harness — how projects adopt Harness and develop their own practices.
+   - Disclaimer.
+   - Ways to use Harness.
+   - Installation.
 6. Repository layout — where artifacts live in Harness and in a target repository.
 7. `AGENTS.md` — how maintainers assemble and update agent instructions.
 8. Specifications — how projects select and apply requirements.
@@ -37,7 +40,7 @@ It MUST cover these topics in order.
 12. Development and updates — how maintainers develop Harness and apply shared changes.
 13. Reference projects — where to see Harness in use.
 
-It MAY choose section titles, subsections, and examples that help readers follow that order.
+It MAY choose section titles, subsections, and examples that help readers follow that order, subject to the requirements below.
 
 ## Required wording
 
@@ -65,48 +68,74 @@ Maintaining and evolving these shared components independently is painful and in
 
 ## Philosophy
 
-The README MUST introduce the philosophy using the following list.
-
 ```markdown
 - **Unix way** — Prefer tools that "do one thing and do it well".
 - **Everything is a code** — Every part of the harness should be defined in human-readable text, configuration, or code.
 - **Composition over inheritance** — Provide building blocks that can be combined into harnesses tailored to particular needs.
 - **Processes over ad-hoc decisions** — Keep quality consistent by defining, following, and improving repeatable work processes.
 - **You don't pay for what you don't use** — There should be no penalty for using only the parts of the harness you need.
+- **Quality over all** — When choices are made between quality and speed/tokens/quantity, quality is preferred.
+- **Human in the loop** — Work on the target repo is expected to require human attention; it is not a software factory.
+- **Copying over linking** — The target repo must be self-sufficient; it should not require the harness repo for ordinary work.
 ```
 
-The README MUST explain that a project's harness is part of the project and evolves with it.
-It MUST explain that the harness defines project invariants, including which practices and changes are acceptable for anyone working on the project.
+## Base entities
 
-The README MUST explain how version-controlled instructions, configuration, and procedures support working entirely from the command line.
-It MUST explain how composition makes the applicable rules explicit and avoids a hierarchy of inherited or specialized specifications.
-It MUST explain how agreed checks let developers and agents move forward without repeatedly reviewing unchanged files in full.
-It MUST describe the options of setting up the full vendored harness, copying individual specifications, or using the tool list to choose individual tools.
+```markdown
+The harness deals with the following entities:
+
+- **AGENTS.md** — instructions that are always present in the context of agents, regardless of compactions, tasks, etc.
+- **Specifications** — Markdown documents that describe invariants (what should always be true).
+- **Skills** — Instructions for agents on how to perform a particular kind of task.
+- **Workflows** — Automated skills that are executed by agents in a deterministic way; look at them as state machines or programs for your agents.
+- **Workers** — Configurations for subagents, their roles.
+
+**It is important to understand the differences between Specifications, Skills, and Workflows.**
+
+Current skills have two significant problems:
+
+- Agents "randomly" choose whether to use a skill or not.
+  This leads to inconsistent results because some changes may be applied by a skill, while others may not.
+- Agents execute skills in a non-deterministic way; they may miss/mix/misinterpret steps or rules, which, again, leads to inconsistent results.
+
+To solve these problems, I've introduced two approaches:
+
+- Specifications as collections of invariants/rules that should always be true.
+  Harness has tools to explicitly validate whether the code complies with the specifications.
+  For that, it uses [depmesh](https://github.com/Tiendil/depmesh) and a currently experimental internal consistency tool.
+- Workflows are skills-as-state-machines.
+  Agents execute workflows via the [donna](https://github.com/Tiendil/donna) tool — Donna controls execution flow and asks agents to perform actions only when they are required by the workflow.
+```
 
 ## Working with Harness
 
 The README MUST introduce a target repository as a repository that adopts some or all of Harness.
+It MUST use the subsection names and order below.
+
+### Disclaimer
+
+The README MUST present the disclaimer in a `<details>` block labeled `Disclaimer` that is collapsed by default.
+
+### Ways to use Harness
+
+The README MUST describe the options of setting up the full vendored harness, copying individual specifications, or using the tool list to choose individual tools.
+It MUST explain how version-controlled instructions, configuration, and procedures support working entirely from the command line.
+
+The README MUST explain that a project's harness is part of the project and evolves with it.
+It MUST explain that the harness defines project invariants, including which practices and changes are acceptable for anyone working on the project.
+It MUST encourage readers to grow their own harness and present the shared specifications as a starting point for project rules.
+It MUST explain how target repositories add and maintain their own artifacts alongside the shared ones.
+It MUST explain that a project-owned artifact can move to Harness after it proves useful and several projects need to share it.
+It MUST recommend using a personal fork and merging chosen upstream changes explicitly.
+
+### Installation
+
+The README MUST provide installation instructions based on the current project tasks.
 It MUST explain that vendoring places a Harness source checkout inside the target repository.
 It MUST explain that the shared setup copies selected files from that checkout and generates project-specific artifacts.
 It MUST explain that maintainers commit those files so a fresh clone has the Harness files needed for ordinary development.
 It MUST explain that keeping those artifacts in version control makes the effects of applying an update visible in the target project's diff.
 It MUST describe when shared maintenance or an enabled integration needs the vendored checkout.
-
-The README MUST encourage readers to grow their own harness and present the shared specifications as a starting point for project rules.
-It MUST explain how target repositories add and maintain their own artifacts alongside the shared ones.
-It MUST explain that a project-owned artifact can move to Harness after it proves useful and several projects need to share it.
-It MUST recommend using a personal fork and merging chosen upstream changes explicitly.
-
-## Base entities
-
-The README MUST introduce the following entities using these definitions.
-
-```markdown
-- `AGENTS.md` tells coding agents how to work in a repository.
-- A specification is a Markdown document that states requirements for a project.
-- A skill packages reusable instructions for a particular kind of task in a directory with a `SKILL.md` file.
-- A workflow defines the steps and decisions for carrying out a repeatable task.
-```
 
 ## Repository layout
 
@@ -123,7 +152,7 @@ It MUST describe the generated specifications index and the option to embed sele
 
 ## Specifications
 
-The README MUST explain how a target project selects and copies shared specifications alongside its own specifications.
+The README MUST explain how a target project selects and copies shared specifications and combines them with its own.
 It MUST explain that Depmesh connects artifacts to the specifications that apply to them and that agents read those specifications before working on an artifact.
 
 ## Skills
