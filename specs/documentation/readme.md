@@ -31,6 +31,7 @@ It MUST cover these topics in order.
    - Target repository layout.
    - Harness source repository layout.
    - Configuration.
+   - Version lock.
 6. Working with Harness — how projects adopt Harness and develop their own practices.
    - Disclaimer.
    - Ways to use Harness.
@@ -137,8 +138,6 @@ It MUST explain how these building blocks are used to assemble a project harness
 - Project-owned configuration, instruction fragments, and other local artifacts maintained directly in the target repository.
 - Shared templates, task definitions, unselected files, and other source inputs retained in the vendored checkout.
 
-The README MUST identify `.harness/version.lock` as a separate record of the applied source inputs.
-
 ### Harness source repository layout
 
 The README MUST show the shared Harness repository layout using current paths.
@@ -157,6 +156,13 @@ It MUST describe the purpose of its configuration groups, including:
 It SHOULD explain the relationship to the separately maintained mise configuration and project-specific Codex overrides.
 It MUST include a representative `.harness/config.toml` example in a fenced code block tagged `toml` inside a `<details>` block that is collapsed by default.
 The example MUST use the current configuration format and agree with the representative target layout.
+
+### Version lock
+
+The README MUST briefly explain that `.harness/version.lock` tracks the applied source inputs to help detect changes that need to be applied to the project's harness.
+It MUST explain that the lock records SHA-256 hashes of relevant shared and project-owned source files.
+It MUST describe how `harness:lock:record` records the hashes after applying and reviewing changes, and how `harness:lock:check` recalculates them, reports added, changed, or removed inputs, and fails on a mismatch.
+It MUST explain that maintainers commit the lock alongside the copied and generated artifacts and that CI uses the same check.
 
 ## Working with Harness
 

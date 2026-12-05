@@ -104,9 +104,6 @@ These building blocks reach the target repository in different ways:
 - Project-specific configuration, fragments, specifications, skills, and workflows are maintained directly in the project and can live alongside the shared artifacts.
 - Shared templates, task definitions, and other assembly inputs remain in the vendored checkout and are used when installing or regenerating the harness.
 
-The `.harness/version.lock` file records hashes of the source inputs used to assemble the harness.
-It is recorded explicitly after applying and reviewing changes, so checks can detect inputs that have changed since the last apply.
-
 ### Harness source repository layout
 
 This repository holds the shared building blocks and the machinery that assembles them.
@@ -247,6 +244,17 @@ fragments = [".vendor/shared-harness/workers/descriptions/disabled.md"]
 ```
 
 </details>
+
+### Version lock
+
+The purpose of `.harness/version.lock` is to detect source changes that need to be applied to a project's harness.
+It records SHA-256 hashes of the relevant shared and project-owned inputs, including configuration, specifications, instruction fragments, worker presets, templates, and selected shared artifacts.
+
+After applying and reviewing changes, `mise run harness:lock:record` records the current hashes.
+`mise run harness:lock:check` recalculates them, reports added, changed, or removed inputs, and fails if they differ from the recorded values.
+
+Commit the lock alongside the copied and generated artifacts.
+This repository's CI runs the same check.
 
 ## Working with Harness
 
