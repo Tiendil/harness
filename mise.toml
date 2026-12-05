@@ -1,2 +1,68 @@
 [vars]
 harness_project_root = "{{ config_root | canonicalize }}"
+
+[tasks."harness:tools:build"]
+tags = ["agent"]
+description = "Build the harness tools development container image"
+dir = "{{ vars.harness_project_root }}"
+run = 'docker compose -f docker-compose.yml build --build-arg UID="$(id -u)" --build-arg GID="$(id -g)" harness-tools'
+
+[tasks."harness:tools:run"]
+tags = ["agent"]
+description = "Run a command in the harness tools development container"
+dir = "{{ vars.harness_project_root }}"
+raw = true
+raw_args = true
+quiet = true
+run = "docker compose -f docker-compose.yml run --rm -T harness-tools"
+
+[tasks."check:harness-tools:isort"]
+description = "Check harness tools import formatting"
+dir = "{{ vars.harness_project_root }}"
+run = "mise run harness:tools:run -- isort --check-only harness_tools"
+
+[tasks."check:harness-tools:black"]
+description = "Check harness tools Python formatting"
+dir = "{{ vars.harness_project_root }}"
+run = "mise run harness:tools:run -- black --check harness_tools"
+
+[tasks."check:harness-tools:tach"]
+description = "Check harness tools module boundaries"
+dir = "{{ vars.harness_project_root }}"
+run = "mise run harness:tools:run -- tach check"
+
+[tasks."check:harness-tools:autoflake"]
+description = "Check harness tools for unused imports and variables"
+dir = "{{ vars.harness_project_root }}"
+run = "mise run harness:tools:run -- autoflake --check --quiet harness_tools"
+
+[tasks."check:harness-tools:flake8"]
+description = "Check harness tools Python conventions with Flake8"
+dir = "{{ vars.harness_project_root }}"
+run = "mise run harness:tools:run -- flake8 harness_tools"
+
+[tasks."check:harness-tools:pylint"]
+description = "Check harness tools Python conventions"
+dir = "{{ vars.harness_project_root }}"
+run = "mise run harness:tools:run -- pylint harness_tools"
+
+[tasks."check:harness-tools:mypy"]
+description = "Check harness tools types"
+dir = "{{ vars.harness_project_root }}"
+run = "mise run harness:tools:run -- mypy harness_tools"
+
+[tasks."check:harness-tools:spelling"]
+description = "Check harness tools spelling"
+dir = "{{ vars.harness_project_root }}"
+run = "mise run harness:tools:run -- codespell --toml pyproject.toml harness_tools"
+
+[tasks."check:harness-tools:cli:help"]
+description = "Check harness tools CLI help"
+dir = "{{ vars.harness_project_root }}"
+run = "mise run harness:tools:run -- python -m harness_tools --help"
+
+[tasks."test:harness-tools"]
+tags = ["agent"]
+description = "Run harness tools tests"
+dir = "{{ vars.harness_project_root }}"
+run = "mise run harness:tools:run -- python -m pytest harness_tools"

@@ -1,41 +1,73 @@
+skills = ["session"]
+
+[specifications]
+root = "specs"
+specs = [
+  "meta/content.md",
+  "meta/dictionary.md",
+  "meta/directories.md",
+  "meta/format.md",
+  "meta/language.md",
+  "programming/code.md",
+  "programming/content.md",
+  "programming/modules_and_roles.md",
+  "programming/tests.md",
+  "python/language.md",
+  "python/tests.md",
+  "python/libs/pytest.md",
+]
+
+[workflows]
+root = ".harness/workflows"
+fragments = [
+  "polish/python/flake8.md",
+  "polish/python/mypy.md",
+]
+
 [codex]
 # Enable selected shared MCP servers when generating .codex/config.toml.
 # For Playwright, use ["playwright"]. An empty list keeps shared defaults disabled.
 enabled_mcp_servers = []
 
 [agents_md]
-embedded_specs = []
+embedded_specs = [
+  "specs/meta/project_areas.md",
+  "specs/meta/catalog.md",
+  "specs/meta/language.md",
+  "specs/programming/code.md",
+  "specs/harness_tools/modules_and_roles.md",
+]
 
 index_goal_prefixes_to_remove = [
   "This document describes ",
 ]
 
 fragments = [
-  "agents.md.d/intro.md",
-  "agents.md.d/primary.md",
-  "agents.md.d/subagents.md",
-  "agents.md.d/principles/intro.md",
-  "agents.md.d/principles/fundamentals.md",
-  "agents.md.d/principles/design.md",
-  "agents.md.d/principles/implementation.md",
-  "agents.md.d/behavior/intro.md",
-  "agents.md.d/behavior/reaction_on_developer_commands.md",
-  "agents.md.d/behavior/ask_developer_when.md",
-  "agents.md.d/behavior/working_with_text_artifacts.md",
-  "agents.md.d/behavior/introducing_changes.md",
-  "agents.md.d/behavior/restrictions/intro.md",
-  "agents.md.d/behavior/restrictions/project.md",
-  "agents.md.d/behavior/restrictions/dependencies.md",
-  "agents.md.d/behavior/restrictions/docker.md",
-  "agents.md.d/behavior/restrictions/git.md",
-  "agents.md.d/specifications.md",
-  "agents.md.d/cli_tools/intro.md",
-  "agents.md.d/cli_tools/mise.md",
-  "agents.md.d/cli_tools/donna.md",
-  "agents.md.d/cli_tools/depmesh.md",
-  "agents.md.d/cli_tools/ast-grep.md",
-  "agents.md.d/cli_tools/rg.md",
-  "agents.md.d/cli_tools/difftastic.md",
+  "catalog/agents.md.d/intro.md",
+  "catalog/agents.md.d/primary.md",
+  "catalog/agents.md.d/subagents.md",
+  "catalog/agents.md.d/principles/intro.md",
+  "catalog/agents.md.d/principles/fundamentals.md",
+  "catalog/agents.md.d/principles/design.md",
+  "catalog/agents.md.d/principles/implementation.md",
+  "catalog/agents.md.d/behavior/intro.md",
+  "catalog/agents.md.d/behavior/reaction_on_developer_commands.md",
+  "catalog/agents.md.d/behavior/ask_developer_when.md",
+  "catalog/agents.md.d/behavior/working_with_text_artifacts.md",
+  "catalog/agents.md.d/behavior/introducing_changes.md",
+  "catalog/agents.md.d/behavior/restrictions/intro.md",
+  "catalog/agents.md.d/behavior/restrictions/project.md",
+  "catalog/agents.md.d/behavior/restrictions/dependencies.md",
+  "catalog/agents.md.d/behavior/restrictions/docker.md",
+  "catalog/agents.md.d/behavior/restrictions/git.md",
+  "catalog/agents.md.d/specifications.md",
+  "catalog/agents.md.d/cli_tools/intro.md",
+  "catalog/agents.md.d/cli_tools/mise.md",
+  "catalog/agents.md.d/cli_tools/donna.md",
+  "catalog/agents.md.d/cli_tools/depmesh.md",
+  "catalog/agents.md.d/cli_tools/ast-grep.md",
+  "catalog/agents.md.d/cli_tools/rg.md",
+  "catalog/agents.md.d/cli_tools/difftastic.md",
 ]
 
 skipped_fragments = []
@@ -44,33 +76,33 @@ skipped_fragments = []
 # An entry can override whole preset fields. File references in a preset are relative to its directory.
 # Generate .codex/agents/ with mise run harness:generate.
 [[workers.role]]
-import = "workers/presets/default.toml"
+import = "catalog/workers/presets/default.toml"
 
 [[workers.role]]
-import = "workers/presets/qa_automation.toml"
+import = "catalog/workers/presets/qa_automation.toml"
 
 [[workers.role]]
-import = "workers/presets/research_document_extractor.toml"
+import = "catalog/workers/presets/research_document_extractor.toml"
 
 [[workers.role]]
-import = "workers/presets/research_analysis.toml"
+import = "catalog/workers/presets/research_analysis.toml"
 
 [[workers.role]]
-import = "workers/presets/reviewer_business.toml"
+import = "catalog/workers/presets/reviewer_business.toml"
 
 [[workers.role]]
-import = "workers/presets/reviewer_technical.toml"
+import = "catalog/workers/presets/reviewer_technical.toml"
 
 [[workers.role]]
-import = "workers/presets/reviewer_user_experience.toml"
+import = "catalog/workers/presets/reviewer_user_experience.toml"
 
 # Disabled built-in roles.
 [[workers.role]]
 name = "worker"
-description = { file = "workers/descriptions/disabled.md" }
-fragments = ["workers/descriptions/disabled.md"]
+description = { file = "catalog/workers/descriptions/disabled.md" }
+fragments = ["catalog/workers/descriptions/disabled.md"]
 
 [[workers.role]]
 name = "explorer"
-description = { file = "workers/descriptions/disabled.md" }
-fragments = ["workers/descriptions/disabled.md"]
+description = { file = "catalog/workers/descriptions/disabled.md" }
+fragments = ["catalog/workers/descriptions/disabled.md"]
