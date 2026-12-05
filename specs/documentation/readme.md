@@ -27,11 +27,14 @@ It MUST cover these topics in order.
 2. Why a separate repository — common parts across different project harnesses.
 3. Philosophy — the principles behind Harness.
 4. Base entities — the five kinds of artifacts and their roles.
-5. Working with Harness — how projects adopt Harness and develop their own practices.
+5. Harness structure — the target and source repository layouts, building blocks, and configuration.
+   - Target repository layout.
+   - Harness source repository layout.
+   - Configuration.
+6. Working with Harness — how projects adopt Harness and develop their own practices.
    - Disclaimer.
    - Ways to use Harness.
    - Installation.
-6. Repository layout — where artifacts live in Harness and in a target repository.
 7. `AGENTS.md` — how maintainers assemble and update agent instructions.
 8. Specifications — how projects select and apply requirements.
 9. Skills — how projects add reusable task instructions and agents use them.
@@ -109,10 +112,54 @@ To solve these problems, I've introduced two approaches:
   Agents execute workflows via the [donna](https://github.com/Tiendil/donna) tool — Donna controls execution flow and asks agents to perform actions only when they are required by the workflow.
 ```
 
-## Working with Harness
+## Harness structure
 
 The README MUST introduce a target repository as a repository that adopts some or all of Harness.
-It MUST explain that a project's harness is part of the project and evolves with it.
+It MUST use the subsection names and order below.
+
+### Target repository layout
+
+The README MUST show a representative directory tree of an installed harness in a target repository using current paths.
+It MUST identify where the vendored checkout, project configuration, and local inputs live.
+It MUST identify the paths where the target project uses the copied and generated artifacts.
+
+The README MUST explain the roles of the basic building blocks.
+
+- Complete text documents, such as specifications and skill instructions.
+- Reusable text fragments for assembling instructions and workflows.
+- Configuration files that select inputs and control installation and generation.
+
+It MUST explain how these building blocks are used to assemble a project harness and distinguish the following groups of files.
+
+- Selected shared specifications, skills, and workflow fragments copied into the target repository.
+- Generated `AGENTS.md`, Codex configuration, and worker role files built from shared and project-owned inputs.
+- Project-owned configuration, instruction fragments, and other local artifacts maintained directly in the target repository.
+- Shared templates, task definitions, unselected files, and other source inputs retained in the vendored checkout.
+
+The README MUST identify `.harness/version.lock` as a separate record of the applied source inputs.
+
+### Harness source repository layout
+
+The README MUST show the shared Harness repository layout using current paths.
+It MUST show where the shared artifacts are maintained and which files control generation.
+
+### Configuration
+
+The README MUST explain how `.harness/config.toml` defines the desired harness for the target repository.
+It MUST describe the purpose of its configuration groups, including:
+
+- the selected Harness repository and ref.
+- selected specifications, skills, and workflow fragments, including configurable copy destinations.
+- included and skipped `AGENTS.md` fragments and embedded specifications.
+- optional Codex integrations and worker role presets or local role definitions.
+
+It SHOULD explain the relationship to the separately maintained mise configuration and project-specific Codex overrides.
+It MUST include a representative `.harness/config.toml` example in a fenced code block tagged `toml` inside a `<details>` block that is collapsed by default.
+The example MUST use the current configuration format and agree with the representative target layout.
+
+## Working with Harness
+
+The README MUST explain that a project's harness is part of the project and evolves with it.
 It MUST explain that the harness defines project invariants, including which practices and changes are acceptable for anyone working on the project.
 It MUST encourage readers to grow their own harness and present the shared specifications as a starting point for project rules.
 It MUST use the subsection names and order below.
@@ -151,17 +198,9 @@ There are multiple ways to adopt harness or its parts into your project:
 The README MUST provide installation instructions based on the current project tasks.
 It MUST explain how version-controlled instructions, configuration, and procedures support working entirely from the command line.
 It MUST explain that vendoring places a Harness source checkout inside the target repository.
-It MUST explain that the shared setup copies selected files from that checkout and generates project-specific artifacts.
-It MUST explain that maintainers commit those files so a fresh clone has the Harness files needed for ordinary development.
+It MUST explain that maintainers commit the copied and generated project files so a fresh clone has the Harness files needed for ordinary development.
 It MUST explain that keeping those artifacts in version control makes the effects of applying an update visible in the target project's diff.
 It MUST describe when shared maintenance or an enabled integration needs the vendored checkout.
-
-## Repository layout
-
-The README MUST show the Harness repository layout and a representative target repository layout using current paths.
-The Harness layout MUST show where the shared artifacts are maintained and which files control generation.
-The target layout MUST show where the vendored checkout, project configuration, and local inputs live.
-It MUST identify the paths where the target project uses the copied and generated artifacts.
 
 ## AGENTS.md
 
