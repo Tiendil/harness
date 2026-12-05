@@ -58,7 +58,7 @@ The README MUST reproduce that wording verbatim in the corresponding topic.
 
 ```markdown
 I'm [Tiendil](https://tiendil.org), and this is my personal harness constructor.
-It provides reusable components for building a project-specific harness.
+It provides reusable components for building project-specific harnesses.
 ```
 
 ## Why a separate repository
