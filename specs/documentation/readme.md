@@ -23,7 +23,7 @@ It SHOULD summarize procedures and link to the relevant files or tool documentat
 The README MUST start with a single h1 containing the project name, followed by introductory prose.
 It MUST cover these topics in order.
 
-1. Introduction — what Harness provides and who maintains it.
+1. Introduction — what Harness provides.
 2. Why a separate repository — common parts across different project harnesses.
 3. Philosophy — the principles behind Harness.
 4. Base entities — the five kinds of artifacts and their roles.
@@ -57,7 +57,7 @@ The README MUST reproduce that wording verbatim in the corresponding topic.
 ## Introduction
 
 ```markdown
-I'm [Tiendil](https://tiendil.org), and this is my personal harness constructor.
+This is my personal harness constructor.
 It provides reusable components for building project-specific harnesses.
 ```
 
