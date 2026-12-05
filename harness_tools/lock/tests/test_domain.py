@@ -1,0 +1,172 @@
+"""Tests for lock input discovery, recording, and comparison."""
+
+import hashlib
+import os
+from pathlib import Path
+
+import pytest
+
+from harness_tools.domain import ProjectPath
+from harness_tools.lock import check_lock, record_lock
+from harness_tools.lock.domain import build_lock
+from harness_tools.lock.entities import Sha256Digest
+from harness_tools.lock.operations import read_lock
+from harness_tools.project import Checkout
+
+_SHARED_SPEC = ProjectPath("specs/reused.md")
+_CATALOG_SPEC = ProjectPath("vendor/catalog/specs/reused.md")
+_CONFIG = ProjectPath(".harness/config.toml")
+_LOCK = ".harness/version.lock"
+
+
+@pytest.fixture(name="checkout")
+def _checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Checkout:
+    project = tmp_path / "project"
+    harness = project / "vendor"
+    targets = (
+        (
+            project / _CONFIG,
+            '[agents_md]\nfragments = []\nskipped_fragments = []\n[specifications]\nspecs = ["reused.md"]\n',
+        ),
+        (project / _SHARED_SPEC, "Shared content\n"),
+        (harness / "catalog/specs/reused.md", "Shared content\n"),
+        (harness / ".harness/AGENTS.md.tera", "Instructions template\n"),
+        (harness / "catalog/codex/config.toml", "project_doc_max_bytes = 1048576\n"),
+        (tmp_path / "mise", "#!/bin/sh\nprintf '%s\\n' '[]'\n"),
+    )
+    for path, content in targets:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    (tmp_path / "mise").chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+    return Checkout(harness_root=harness, project_root=project)
+
+
+class TestBuildLock:
+    """Verify which paths and contents the lock covers."""
+
+    def test_hashes_catalog_source_and_installed_copy(self, checkout: Checkout) -> None:
+        """Track both sides of each installed file."""
+        lock = build_lock(checkout)
+        expected = Sha256Digest(hashlib.sha256(b"Shared content\n").hexdigest())
+
+        assert lock.files[_CATALOG_SPEC] == expected
+        assert lock.files[_SHARED_SPEC] == expected
+
+    def test_keeps_checkout_relative_reference_for_external_file(self, checkout: Checkout) -> None:
+        """Hash a worker input that lives next to the target checkout."""
+        project = checkout.project_root
+        outside = project.parent / "outside.md"
+        outside.write_text("External instructions\n", encoding="utf-8")
+        _add_worker(project, "../outside.md")
+
+        lock = build_lock(checkout)
+
+        expected = Sha256Digest(hashlib.sha256(outside.read_bytes()).hexdigest())
+        assert lock.files[ProjectPath("../outside.md")] == expected
+
+    def test_resolves_parent_component_after_directory_symlink(self, checkout: Checkout) -> None:
+        """Hash the filesystem target reached through the symlink."""
+        project = checkout.project_root
+        (project / "real/deeper").mkdir(parents=True)
+        target = project / "real/instructions.md"
+        target.write_text("Resolved worker input\n", encoding="utf-8")
+        (project / "instructions.md").write_text("Different content\n", encoding="utf-8")
+        (project / "linked").symlink_to("real/deeper", target_is_directory=True)
+        _add_worker(project, "linked/../instructions.md")
+
+        lock = build_lock(checkout)
+
+        expected = Sha256Digest(hashlib.sha256(target.read_bytes()).hexdigest())
+        assert lock.files[ProjectPath("real/instructions.md")] == expected
+        assert ProjectPath("instructions.md") not in lock.files
+
+
+class TestCheckLock:
+    """Verify how the lock comparison describes the checkout."""
+
+    def test_matches_recorded_sources(self, checkout: Checkout) -> None:
+        """Report an empty difference against the current lock."""
+        count = record_lock(checkout)
+
+        comparison = check_lock(checkout)
+
+        assert comparison.source_count == count
+        assert not comparison.added
+        assert not comparison.removed
+        assert not comparison.changed
+
+    def test_reports_added_source(self, checkout: Checkout) -> None:
+        """Report an additional local specification by its project path."""
+        record_lock(checkout)
+        (checkout.project_root / "specs/local.md").write_text("Local spec\n", encoding="utf-8")
+
+        assert check_lock(checkout).added == (ProjectPath("specs/local.md"),)
+
+    def test_reports_removed_source(self, checkout: Checkout) -> None:
+        """Report a removed local specification."""
+        spec = checkout.project_root / "specs/local.md"
+        spec.write_text("Local spec\n", encoding="utf-8")
+        record_lock(checkout)
+        spec.unlink()
+
+        assert check_lock(checkout).removed == (ProjectPath("specs/local.md"),)
+
+    def test_reports_changed_source(self, checkout: Checkout) -> None:
+        """Report a changed project configuration."""
+        record_lock(checkout)
+        config = checkout.project_root / _CONFIG
+        config.write_bytes(config.read_bytes() + b"\n")
+
+        assert check_lock(checkout).changed == (_CONFIG,)
+
+    def test_compares_recorded_external_source(self, checkout: Checkout) -> None:
+        """Preserve an external input's relative name in the recorded lock and compare its contents."""
+        project = checkout.project_root
+        outside = project.parent / "outside.md"
+        outside.write_text("External instructions\n", encoding="utf-8")
+        _add_worker(project, "../outside.md")
+        count = record_lock(checkout)
+        reference = ProjectPath("../outside.md")
+        expected = Sha256Digest(hashlib.sha256(outside.read_bytes()).hexdigest())
+
+        assert read_lock(project / _LOCK).files[reference] == expected
+
+        outside.write_text("Edited external instructions\n", encoding="utf-8")
+        comparison = check_lock(checkout)
+
+        assert comparison.source_count == count
+        assert comparison.changed == (reference,)
+        assert not comparison.added
+        assert not comparison.removed
+
+
+class TestRecordLock:
+    """Verify repeatability and protection against catalog drift."""
+
+    def test_repeated_record_keeps_same_bytes(self, checkout: Checkout) -> None:
+        """Record the same manifest for the same sources."""
+        lock_path = checkout.project_root / _LOCK
+        count = record_lock(checkout)
+        original_lock = lock_path.read_bytes()
+
+        assert record_lock(checkout) == count
+        assert lock_path.read_bytes() == original_lock
+
+    def test_rejects_drift_without_replacing_lock(self, checkout: Checkout) -> None:
+        """Keep the previous manifest after a local edit to an installed copy."""
+        lock_path = checkout.project_root / _LOCK
+        record_lock(checkout)
+        original_lock = lock_path.read_bytes()
+        (checkout.project_root / _SHARED_SPEC).write_text("Local edit\n", encoding="utf-8")
+
+        with pytest.raises(ValueError, match=r"specs/reused\.md differs from vendor/catalog/specs/reused\.md"):
+            record_lock(checkout)
+
+        assert lock_path.read_bytes() == original_lock
+
+
+def _add_worker(project: Path, fragment: str) -> None:
+    config = project / _CONFIG
+    entry = f'\n[[workers.role]]\nname = "worker"\ndescription = "Worker"\nfragments = ["{fragment}"]\n'
+    config.write_text(config.read_text(encoding="utf-8") + entry, encoding="utf-8")
