@@ -55,10 +55,10 @@ The README MUST reproduce that wording verbatim in the corresponding topic.
 
 ## Introduction
 
-The introduction MUST identify Tiendil as the author.
-It MUST present Harness as his personal harness for developing software with coding agents.
-It MUST explain that Harness provides reusable files for defining project rules and running development processes.
-It SHOULD link to [Tiendil's site](https://tiendil.org).
+```markdown
+I'm [Tiendil](https://tiendil.org), and this is my personal harness.
+It provides reusable components for building a project-specific harness.
+```
 
 ## Why a separate repository
 

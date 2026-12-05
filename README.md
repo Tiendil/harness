@@ -1,7 +1,7 @@
 # Harness
 
-I'm [Tiendil](https://tiendil.org), and this is my personal harness for developing software with coding agents.
-It provides reusable instructions, specifications, skills, workflows, and the tools to assemble them into a harness that fits a particular project.
+I'm [Tiendil](https://tiendil.org), and this is my personal harness.
+It provides reusable components for building a project-specific harness.
 
 ## Why a separate repository
 
