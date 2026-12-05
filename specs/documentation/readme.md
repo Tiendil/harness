@@ -81,6 +81,7 @@ Maintaining and evolving these shared components independently is painful and in
 - **Quality over all** — When choices are made between quality and speed/tokens/quantity, quality is preferred.
 - **Human in the loop** — Work on the target repo is expected to require human attention; it is not a software factory.
 - **Copying over linking** — The target repo must be self-sufficient; it should not require the harness repo for ordinary work.
+- **Complement, don't constrain** — Shared components should fit into the target repo's own structure and coexist with whatever the project keeps alongside them.
 - **Eat your own dog food** — the harness is used as the harness for itself.
 ```
 
