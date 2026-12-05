@@ -24,27 +24,28 @@ The README MUST start with a single h1 containing the project name, followed by 
 It MUST cover these topics in order.
 
 1. Introduction — what Harness provides.
-2. Why a separate repository — common parts across different project harnesses.
-3. Philosophy — the principles behind Harness.
-4. Base entities — the five kinds of artifacts and their roles.
-5. Harness structure — the target and source repository layouts, building blocks, and configuration.
+2. Philosophy — the principles behind Harness.
+3. Base entities — the five kinds of artifacts and their roles.
+4. Harness structure — the target and source repository layouts, building blocks, and configuration.
    - Target repository layout.
    - Harness source repository layout.
    - Configuration.
    - Version lock.
-6. Working with Harness — how projects adopt Harness and develop their own practices.
+5. Working with Harness — how projects adopt Harness and develop their own practices.
    - Disclaimer.
    - Ways to use Harness.
    - Installation.
-7. `AGENTS.md` — how maintainers assemble and update agent instructions.
-8. Specifications — how projects select and apply requirements.
-9. Skills — how projects add reusable task instructions and agents use them.
-10. Workflows — how projects define and run repeatable tasks.
-11. Codex — how target projects configure Codex settings and worker roles.
-12. Tools — what each supported tool does and when it applies.
-13. Development and updates — how changes are evaluated, developed, and applied.
+6. `AGENTS.md` — how maintainers assemble and update agent instructions.
+7. Specifications — how projects select and apply requirements.
+8. Skills — how projects add reusable task instructions and agents use them.
+9. Workflows — how projects define and run repeatable tasks.
+10. Codex — how target projects configure Codex settings and worker roles.
+11. Tools — what each supported tool does and when it applies.
+12. Development and updates — how changes are evaluated, developed, and applied.
    - How I evaluate changes (collapsed spoiler).
-14. Reference projects — where to see Harness in use.
+13. Reference projects — where to see Harness in use.
+14. FAQ — common questions about Harness.
+   - Why a separate repository.
 
 It MAY choose section titles, subsections, and examples that help readers follow that order, subject to the requirements below.
 
@@ -59,17 +60,6 @@ The README MUST reproduce that wording verbatim in the corresponding topic.
 ```markdown
 This is my harness constructor.
 It provides reusable components for building project-specific harnesses.
-```
-
-## Why a separate repository
-
-The README MUST explain why Tiendil moved the common parts of his project harnesses into a separate repository.
-
-```markdown
-I work on multiple projects.
-They differ from one another, and so do their harnesses.
-The projects and their harnesses share many elements, including requirements, tools, conventions, and processes.
-Maintaining and evolving these shared components independently is painful and inefficient, so I placed them in a separate repository to share and evolve them together.
 ```
 
 ## Philosophy
@@ -272,3 +262,18 @@ It SHOULD refer readers to the current project tasks for the commands used in th
 
 The README MUST link to projects that use Harness and give each project a one-line description.
 It MUST include Feeds Fun as a reference project and describe it as a self-hosted feed reader with AI-assisted tagging. [Feeds Fun repository](https://github.com/Tiendil/feeds.fun)
+
+## FAQ
+
+The README MUST end with a section titled `FAQ` containing the subsections below.
+
+### Why a separate repository
+
+The README MUST explain why Tiendil moved the common parts of his project harnesses into a separate repository.
+
+```markdown
+I work on multiple projects.
+They differ from one another, and so do their harnesses.
+The projects and their harnesses share many elements, including requirements, tools, conventions, and processes.
+Maintaining and evolving these shared components independently is painful and inefficient, so I placed them in a separate repository to share and evolve them together.
+```

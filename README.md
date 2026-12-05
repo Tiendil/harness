@@ -3,13 +3,6 @@
 This is my harness constructor.
 It provides reusable components for building project-specific harnesses.
 
-## Why a separate repository
-
-I work on multiple projects.
-They differ from one another, and so do their harnesses.
-The projects and their harnesses share many elements, including requirements, tools, conventions, and processes.
-Maintaining and evolving these shared components independently is painful and inefficient, so I placed them in a separate repository to share and evolve them together.
-
 ## Philosophy
 
 - **Unix way** — Prefer tools that "do one thing and do it well".
@@ -591,3 +584,12 @@ See the [shared task definitions](.harness/mise.toml) for the current generation
 ## Reference projects
 
 - [Feeds Fun](https://github.com/Tiendil/feeds.fun) — a self-hosted feed reader with AI-assisted tagging.
+
+## FAQ
+
+### Why a separate repository
+
+I work on multiple projects.
+They differ from one another, and so do their harnesses.
+The projects and their harnesses share many elements, including requirements, tools, conventions, and processes.
+Maintaining and evolving these shared components independently is painful and inefficient, so I placed them in a separate repository to share and evolve them together.
