@@ -36,9 +36,10 @@ It MUST cover these topics in order.
 8. Specifications — how projects select and apply requirements.
 9. Skills — how projects add reusable task instructions and agents use them.
 10. Workflows — how projects define and run repeatable tasks.
-11. Tools — what each supported tool does and when it applies.
-12. Development and updates — how maintainers develop Harness and apply shared changes.
-13. Reference projects — where to see Harness in use.
+11. Codex — how target projects configure Codex settings and worker roles.
+12. Tools — what each supported tool does and when it applies.
+13. Development and updates — how maintainers develop Harness and apply shared changes.
+14. Reference projects — where to see Harness in use.
 
 It MAY choose section titles, subsections, and examples that help readers follow that order, subject to the requirements below.
 
@@ -77,6 +78,7 @@ Maintaining and evolving these shared components independently is painful and in
 - **Quality over all** — When choices are made between quality and speed/tokens/quantity, quality is preferred.
 - **Human in the loop** — Work on the target repo is expected to require human attention; it is not a software factory.
 - **Copying over linking** — The target repo must be self-sufficient; it should not require the harness repo for ordinary work.
+- **Eat your own dog food** — the harness is used as the harness for itself.
 ```
 
 ## Base entities
@@ -110,27 +112,44 @@ To solve these problems, I've introduced two approaches:
 ## Working with Harness
 
 The README MUST introduce a target repository as a repository that adopts some or all of Harness.
+It MUST explain that a project's harness is part of the project and evolves with it.
+It MUST explain that the harness defines project invariants, including which practices and changes are acceptable for anyone working on the project.
+It MUST encourage readers to grow their own harness and present the shared specifications as a starting point for project rules.
 It MUST use the subsection names and order below.
 
 ### Disclaimer
 
 The README MUST present the disclaimer in a `<details>` block labeled `Disclaimer` that is collapsed by default.
 
+```markdown
+Currently, no one knows how to work with agents properly, so don't expect this harness to be perfect.
+Here are some disclaimers:
+
+- This is a personal harness — it is designed to support my work style and my projects.
+  It may not be suitable for your workstyle and your projects.
+- This is an experimental project — I try new things and approaches here; some of them may be overengineered, some of them may be wrong.
+- This project constantly evolves — It may be broken from time to time, and I still haven't figured out how to write its changelog in a convenient way.
+
+However, despite all of that, I promise to respond to issues and PRs ASAP.
+```
+
 ### Ways to use Harness
 
-The README MUST describe the options of setting up the full vendored harness, copying individual specifications, or using the tool list to choose individual tools.
-It MUST explain how version-controlled instructions, configuration, and procedures support working entirely from the command line.
+```markdown
+There are multiple ways to adopt harness or its parts into your project:
 
-The README MUST explain that a project's harness is part of the project and evolves with it.
-It MUST explain that the harness defines project invariants, including which practices and changes are acceptable for anyone working on the project.
-It MUST encourage readers to grow their own harness and present the shared specifications as a starting point for project rules.
-It MUST explain how target repositories add and maintain their own artifacts alongside the shared ones.
-It MUST explain that a project-owned artifact can move to Harness after it proves useful and several projects need to share it.
-It MUST recommend using a personal fork and merging chosen upstream changes explicitly.
+1. Copy parts of it that you need.
+   Best choice if you just need a few particular specs.
+2. Vendor its `main` branch into your repo.
+   It is a good approach for experimentation or small projects.
+3. Fork it and vendor the fork into your repo.
+   This approach gives you control over harness updates and lets you customize its scripts to your needs.
+```
 
 ### Installation
 
 The README MUST provide installation instructions based on the current project tasks.
+It MUST explain how version-controlled instructions, configuration, and procedures support working entirely from the command line.
 It MUST explain that vendoring places a Harness source checkout inside the target repository.
 It MUST explain that the shared setup copies selected files from that checkout and generates project-specific artifacts.
 It MUST explain that maintainers commit those files so a fresh clone has the Harness files needed for ordinary development.
@@ -165,6 +184,10 @@ It MUST explain how an agent uses a skill's instructions when the task calls for
 The README MUST explain that target projects define repeatable tasks as Donna workflows and can include selected shared workflow fragments copied into the target repository.
 It MUST explain that Donna follows the workflow's defined steps and requests agent decisions or actions when the workflow calls for them.
 
+## Codex
+
+The README MUST explain how a target project configures Codex settings and worker roles through Harness.
+
 ## Tools
 
 The README MUST list all tools Harness directly uses or explicitly supports.
@@ -176,12 +199,16 @@ The list MUST cover tools across these sources.
 - Tool guidance in specifications, skills, and workflow fragments.
 
 Each entry MUST give a short description of the tool's role and link to its official repository or documentation.
-The list MUST explain when each tool applies so developers can identify the tools for the parts they adopt.
+The list MUST explain when each tool applies so developers can identify the tools for the parts they adopt or choose individual tools for their own projects.
 
 ## Development and updates
 
+The README MUST explain how target repositories add and maintain their own artifacts alongside the shared ones.
+It MUST explain that a project-owned artifact can move to Harness after it proves useful and several projects need to share it.
+
 The README MUST explain how maintainers change Harness source files, refresh the affected generated artifacts, and verify that the source lock reflects the applied inputs.
 It MUST explain how maintainers of a target repository update the selected Harness source, reapply their selected shared artifacts, regenerate the outputs, and review and commit the resulting changes.
+It MUST explain that maintainers of a personal fork merge chosen upstream changes explicitly.
 It SHOULD refer readers to the current project tasks for the commands used in those procedures.
 
 ## Reference projects
