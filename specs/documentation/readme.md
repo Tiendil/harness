@@ -24,27 +24,28 @@ The README MUST start with a single h1 containing the project name, followed by 
 It MUST cover these topics in order.
 
 1. Introduction — what Harness provides and key repository terms.
-2. Philosophy — the principles behind Harness.
-3. Base entities — the five kinds of artifacts and their roles.
-4. Harness structure — the target and source repository layouts, building blocks, and configuration.
+2. How the constructor works — the operations for assembling and maintaining project-specific harnesses.
+3. Philosophy — the principles behind Harness.
+4. Core concepts — the five kinds of artifacts and their roles.
+5. Harness structure — the target and source repository layouts, building blocks, and configuration.
    - Target repository layout.
    - Harness source repository layout.
    - Configuration.
    - Version lock.
-5. Working with Harness — how projects adopt Harness and develop their own practices.
+6. Working with Harness — how projects adopt Harness and develop their own practices.
    - Disclaimer.
    - Ways to use Harness.
    - Installation.
-6. `AGENTS.md` — how maintainers assemble and update agent instructions.
-7. Specifications — how projects select and apply requirements.
-8. Skills — how projects add reusable task instructions and agents use them.
-9. Workflows — how projects define and run repeatable tasks.
-10. Codex — how target projects configure Codex settings and worker roles.
-11. Tools — what each supported tool does and when it applies.
-12. Development and updates — how changes are evaluated, developed, and applied.
+7. `AGENTS.md` — how maintainers assemble and update agent instructions.
+8. Specifications — how projects select and apply requirements.
+9. Skills — how projects add reusable task instructions and agents use them.
+10. Workflows — how projects define and run repeatable tasks.
+11. Codex — how target projects configure Codex settings and worker roles.
+12. Tools — what each supported tool does and when it applies.
+13. Development and updates — how changes are evaluated, developed, and applied.
    - How I evaluate changes (collapsed spoiler).
-13. Reference projects — where to see Harness in use.
-14. FAQ — common questions about Harness.
+14. Reference projects — where to see Harness in use.
+15. FAQ — common questions about Harness.
    - Why a separate repository.
 
 It MAY choose section titles, subsections, and examples that help readers follow that order, subject to the requirements below.
@@ -67,6 +68,18 @@ Throughout this README, I use two terms:
 - **target repo** — a repo that uses components from the harness repo to construct its own harness.
 ```
 
+## How the constructor works
+
+```markdown
+Constructor:
+
+- Copies selected specifications, skills, and workflow fragments.
+- Generates `AGENTS.md`, Codex settings, and worker/subagents configurations from shared and project-owned components.
+- Provides mise tools for updating harness components and tracking changes in it.
+
+After the harness is initialized, your agents will have a full set of instructions on how to work with your project, which tools to use, which specs to follow, etc.
+```
+
 ## Philosophy
 
 ```markdown
@@ -82,7 +95,7 @@ Throughout this README, I use two terms:
 - **Eat your own dog food** — the harness is used as the harness for itself.
 ```
 
-## Base entities
+## Core concepts
 
 ```markdown
 The harness deals with the following entities:

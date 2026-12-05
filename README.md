@@ -8,6 +8,16 @@ Throughout this README, I use two terms:
 - **harness repo** — this repo.
 - **target repo** — a repo that uses components from the harness repo to construct its own harness.
 
+## How the constructor works
+
+Constructor:
+
+- Copies selected specifications, skills, and workflow fragments.
+- Generates `AGENTS.md`, Codex settings, and worker/subagents configurations from shared and project-owned components.
+- Provides mise tools for updating harness components and tracking changes in it.
+
+After the harness is initialized, your agents will have a full set of instructions on how to work with your project, which tools to use, which specs to follow, etc.
+
 ## Philosophy
 
 - **Unix way** — Prefer tools that "do one thing and do it well".
@@ -21,7 +31,7 @@ Throughout this README, I use two terms:
 - **Complement, don't constrain** — Shared components should fit into the target repo's own structure and coexist with whatever the project keeps alongside them.
 - **Eat your own dog food** — the harness is used as the harness for itself.
 
-## Base entities
+## Core concepts
 
 The harness deals with the following entities:
 
