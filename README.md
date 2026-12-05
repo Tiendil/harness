@@ -1,6 +1,6 @@
 # Harness
 
-I'm [Tiendil](https://tiendil.org), and this is my personal harness.
+I'm [Tiendil](https://tiendil.org), and this is my personal harness constructor.
 It provides reusable components for building a project-specific harness.
 
 ## Why a separate repository
@@ -533,6 +533,17 @@ These are supported through shared specifications and workflow fragments, and ap
 - [GitHub Actions](https://docs.github.com/en/actions) — CI that executes project-owned checks. This repository's [workflow](.github/workflows/check-harness.yaml) uses [checkout](https://github.com/actions/checkout), [mise-action](https://github.com/jdx/mise-action), and [setup-python](https://github.com/actions/setup-python) to check the applied-source lock.
 
 ## Development and updates
+
+<details>
+<summary>How I evaluate changes</summary>
+
+I'm a primary user of this harness, so I evaluate each change in practice: has it improved my work or not?
+
+That means the criterion for evaluating changes is highly subjective, and some choices may be wrong.
+
+On the other hand, there is a lack of real-life objective harness benchmarks, and my 20+ years of experience may not be such a bad criterion.
+
+</details>
 
 ### In a target repository
 

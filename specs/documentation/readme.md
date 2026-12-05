@@ -42,7 +42,8 @@ It MUST cover these topics in order.
 10. Workflows — how projects define and run repeatable tasks.
 11. Codex — how target projects configure Codex settings and worker roles.
 12. Tools — what each supported tool does and when it applies.
-13. Development and updates — how maintainers develop Harness and apply shared changes.
+13. Development and updates — how changes are evaluated, developed, and applied.
+   - How I evaluate changes (collapsed spoiler).
 14. Reference projects — where to see Harness in use.
 
 It MAY choose section titles, subsections, and examples that help readers follow that order, subject to the requirements below.
@@ -56,7 +57,7 @@ The README MUST reproduce that wording verbatim in the corresponding topic.
 ## Introduction
 
 ```markdown
-I'm [Tiendil](https://tiendil.org), and this is my personal harness.
+I'm [Tiendil](https://tiendil.org), and this is my personal harness constructor.
 It provides reusable components for building a project-specific harness.
 ```
 
@@ -248,6 +249,16 @@ Each entry MUST give a short description of the tool's role and link to its offi
 The list MUST explain when each tool applies so developers can identify the tools for the parts they adopt or choose individual tools for their own projects.
 
 ## Development and updates
+
+The README MUST begin this section with a `<details>` block labeled `How I evaluate changes` that is collapsed by default.
+
+```markdown
+I'm a primary user of this harness, so I evaluate each change in practice: has it improved my work or not?
+
+That means the criterion for evaluating changes is highly subjective, and some choices may be wrong.
+
+On the other hand, there is a lack of real-life objective harness benchmarks, and my 20+ years of experience may not be such a bad criterion.
+```
 
 The README MUST explain how target repositories add and maintain their own artifacts alongside the shared ones.
 It MUST explain that a project-owned artifact can move to Harness after it proves useful and several projects need to share it.
