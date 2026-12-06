@@ -11,9 +11,8 @@ Language-specific failure mechanisms and application-specific recovery and exter
 
 ## Applicability of error-handling strategies
 
-A project MAY use different failure representations in explicitly distinguished scopes.
-When a project adopts multiple alternative error-handling strategies, the source scopes governed by those strategies MUST be disjoint.
-The project MUST define the failure contract and the responsibility for adapting failures at interfaces between those scopes.
+A project MAY use different failure representations in the same governed source scope or in explicitly distinguished scopes.
+The project MUST define the failure contract and the responsibility for adapting failures at interfaces that use different failure representations.
 Adapting a documented language or dependency protocol does not by itself establish a different project error-handling strategy.
 
 ## Failure classification

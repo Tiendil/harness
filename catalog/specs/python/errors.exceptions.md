@@ -6,8 +6,9 @@ This document describes the representation and propagation of failures through t
 
 ## Scope
 
-This specification applies to Python code in explicitly identified scopes of a project that adopt exception-based failure handling.
-Result-based failure handling and protocol-specific reporting are out of scope.
+This specification applies to defining, raising, and handling exceptions in Python code in explicitly governed scopes.
+It also applies to exceptions in code that uses result-based failure handling.
+Representation and propagation of returned failure values and protocol-specific reporting are out of scope.
 
 ## Failure interfaces
 
