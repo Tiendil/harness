@@ -44,7 +44,7 @@
     "catalog/specs/programming/content.md": "5d8c29e014cc62d3345c2937083e4f6dec1062e38df18ba0b56542ad1fb5549b",
     "catalog/specs/programming/modules_and_roles.md": "b118c02149229d948ba54f8ffe10c125d831de791d4b4eaace358685b7617834",
     "catalog/specs/programming/tests.md": "4c2447038b28f92161a62af1be0ddb4db52d7c30c144df6521481b27af18d454",
-    "catalog/specs/python/language.md": "96cd10be20ef3dadaf164682970e18cb4bdc8478e6bb460c8183c35519c16026",
+    "catalog/specs/python/language.md": "54c3dd9023e673789efebc7b5b75b556c240d77db7766de382579ff4b2de3712",
     "catalog/specs/python/libs/pytest.md": "7b6a1a2caef357f13f34b63b92318b290cef8c7af9c7f20fce6ef842bed59863",
     "catalog/specs/python/tests.md": "0a8e825fac2b94a6f14fc4d246e80b198f4d6a57a12831709d0b97590a687860",
     "catalog/workers/behaviors/communication.md": "48c706834a9f743c4d2e86a1c754be73a6f212509fbcbbd7299afc4de2b8189c",
@@ -137,7 +137,7 @@
     "specs/programming/content.md": "5d8c29e014cc62d3345c2937083e4f6dec1062e38df18ba0b56542ad1fb5549b",
     "specs/programming/modules_and_roles.md": "b118c02149229d948ba54f8ffe10c125d831de791d4b4eaace358685b7617834",
     "specs/programming/tests.md": "4c2447038b28f92161a62af1be0ddb4db52d7c30c144df6521481b27af18d454",
-    "specs/python/language.md": "96cd10be20ef3dadaf164682970e18cb4bdc8478e6bb460c8183c35519c16026",
+    "specs/python/language.md": "54c3dd9023e673789efebc7b5b75b556c240d77db7766de382579ff4b2de3712",
     "specs/python/libs/pytest.md": "7b6a1a2caef357f13f34b63b92318b290cef8c7af9c7f20fce6ef842bed59863",
     "specs/python/tests.md": "0a8e825fac2b94a6f14fc4d246e80b198f4d6a57a12831709d0b97590a687860"
   },
