@@ -2,18 +2,28 @@
 
 ```toml donna
 kind = "donna.lib.workflow"
-start_operation_id = "check_isort"
+start_operation_id = "intro"
 ```
 
 Check Python formatting, module boundaries, code conventions, types, spelling, and CLI help.
 Run the harness tools tests.
+
+## Introduction
+
+```toml donna
+id = "intro"
+kind = "donna.lib.output"
+fsm_mode = "start"
+next_operation_id = "check_isort"
+```
+
+{{ donna.lib.include("@/.harness/workflows/polish/conventions.md") }}
 
 ## Check import formatting with isort
 
 ```toml donna
 id = "check_isort"
 kind = "donna.lib.run_script"
-fsm_mode = "start"
 save_stdout_to = "isort_stdout"
 save_stderr_to = "isort_stderr"
 goto_on_success = "check_black"
