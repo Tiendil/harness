@@ -1,7 +1,7 @@
-Instructions on fixing special cases:
+Apply the following instructions to findings reported by the configured Flake8 checks, within the current task's authorized repair scope.
 
-- `E800 Found commented out code` — remove the commented out code.
-- `CCR001 Cognitive complexity is too high` — ignore by adding `# noqa: CCR001` at the end of the line.
-- `CCR002 Function "x" has N arguments that exceeds max allowed M` — ignore by adding `# noqa: CCR002` at the end of the line.
-- `F821 undefined name` when there are missing imports — add the necessary import statements at the top of the file.
-- `F821 undefined name` in all other cases — ask the developer to fix it manually.
+- `E800` — Remove genuinely dead commented-out code. Preserve useful documentation, examples, and fixture data.
+- `CCR001` (cognitive complexity) and `CFQ002` (argument count) — Prefer a clear, behavior-preserving local fix. A narrow suppression for the reported code MAY be used only when the finding is understood and the complexity or argument count is justified by the current design. Report unresolved findings rather than suppressing them or undertaking unauthorized broad refactoring.
+- `F821` — If the finding is explained by a missing import and the intended definition is known, add the correct import. Otherwise ask the developer; do not guess the intended definition.
+- Security findings — Fix actual security issues. Use a narrow suppression only for an intentional, justified exception whose security implications are understood. Ask the developer when unclear.
+- Print-output findings — Remove unintended output or use the project's existing output or diagnostic mechanism as appropriate. Preserve intended CLI output and test behavior.
