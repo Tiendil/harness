@@ -6,7 +6,7 @@ This document describes the command-line interface for the shared harness tools.
 
 ## Scope
 
-This specification covers how callers invoke the harness tools and the command forms they use.
+This specification covers how callers invoke the harness tools, the command forms they use, and command completion and failure behavior.
 
 ## Root command
 
@@ -25,3 +25,13 @@ The command-line interface MUST expose the following command forms.
 - `sync return`
 - `lock check`
 - `lock record`
+
+## Completion and failure
+
+Successful commands MUST exit with status `0`.
+Invalid invocation syntax MUST retain the argument parser's standard diagnostics on stderr and exit status `2`.
+Handled operation failures MUST report a diagnostic on stderr and exit with status `1`.
+A generation command that fails because an external tool exits unsuccessfully MAY instead preserve that tool's exit status without emitting a separate diagnostic.
+
+The `lock check` command MUST report a matching lock and the source count on stdout and exit with status `0`.
+When the current source inventory differs from the recorded lock, it MUST report the added, removed, and changed paths on stderr and exit with status `1`.

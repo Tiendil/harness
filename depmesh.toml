@@ -85,6 +85,27 @@ output = { type = "union", items = [
   { type = "files", pattern = "@/catalog/specs/programming/dto.md" },
 ] }
 
+# Shared error conventions govern both Python strategies and the local CLI error contract.
+[[rules]]
+relation = "governed_by"
+input = { type = "one_of", artifacts = [
+  "@/catalog/specs/python/errors.exceptions.md",
+  "@/catalog/specs/python/errors.results.md",
+  "@/specs/python/errors.exceptions.md",
+  "@/specs/behavior/cli.md",
+] }
+output = { type = "list", artifacts = ["@/specs/programming/errors.md"] }
+
+[[rules]]
+relation = "governs"
+input = { type = "one_of", artifacts = ["@/specs/programming/errors.md"] }
+output = { type = "list", artifacts = [
+  "@/catalog/specs/python/errors.exceptions.md",
+  "@/catalog/specs/python/errors.results.md",
+  "@/specs/python/errors.exceptions.md",
+  "@/specs/behavior/cli.md",
+] }
+
 # The Pydantic DTO foundation follows the shared DTO architecture.
 [[rules]]
 relation = "governed_by"
@@ -160,6 +181,8 @@ input = { type = "glob", pattern = "@/harness_tools/**/*.py" }
 output = { type = "list", artifacts = [
   "@/specs/harness_tools/modules_and_roles.md",
   "@/specs/programming/code.md",
+  "@/specs/programming/errors.md",
+  "@/specs/python/errors.exceptions.md",
   "@/specs/python/language.md",
 ] }
 
@@ -168,6 +191,8 @@ relation = "governs"
 input = { type = "one_of", artifacts = [
   "@/specs/harness_tools/modules_and_roles.md",
   "@/specs/programming/code.md",
+  "@/specs/programming/errors.md",
+  "@/specs/python/errors.exceptions.md",
   "@/specs/python/language.md",
 ] }
 output = { type = "files", pattern = "@/harness_tools/**/*.py" }
