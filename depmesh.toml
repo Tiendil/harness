@@ -6,7 +6,7 @@ description = "Specifications that apply to the artifact."
 
 [[relations]]
 id = "governs"
-description = "Specifications governed by the artifact."
+description = "Artifacts governed by the specification."
 
 # Installed meta specifications govern both specification trees.
 [[rules]]
