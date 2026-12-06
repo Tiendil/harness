@@ -52,6 +52,7 @@ fragments = [
   "catalog/agents.md.d/principles/implementation.md",
   "catalog/agents.md.d/behavior/intro.md",
   "catalog/agents.md.d/behavior/reaction_on_developer_commands.md",
+  "catalog/agents.md.d/behavior/communication.md",
   "catalog/agents.md.d/behavior/ask_developer_when.md",
   "catalog/agents.md.d/behavior/working_with_text_artifacts.md",
   "catalog/agents.md.d/behavior/introducing_changes.md",
