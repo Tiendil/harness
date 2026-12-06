@@ -191,7 +191,7 @@ This index lists the available specifications and their goals.
 - `specs/behavior/configuration.md` — the project configuration accepted by the shared harness tools.
 - `specs/harness_tools/modules_and_roles.md` — the package layout, roles, and dependency rules for the shared harness tools.
 - `specs/meta/catalog.md` — where the shared harness maintains reusable specifications and how the harness applies them.
-- `specs/meta/content.md` — requirements for the level of detail in specification contracts.
+- `specs/meta/content.md` — general requirements for the content and abstraction level of specification contracts.
 - `specs/meta/dictionary.md` — conventions for project-level dictionaries and shared project terminology.
 - `specs/meta/directories.md` — conventions for organizing specification files into subject areas.
 - `specs/meta/format.md` — the structure and style conventions for specifications in this project.
