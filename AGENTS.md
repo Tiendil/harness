@@ -141,6 +141,10 @@ Special exceptions to the above rules are:
 
 - You may skip reading each file when bulk editing of particular parts of text artifacts (replacing a particular string in all source files, renaming a particular function, etc.).
 
+#### Editing specifications
+
+You MUST limit specification edits to the project repository unless the developer explicitly authorizes edits elsewhere.
+
 ### Introducing changes
 
 You MUST distinguish implementation from final validation.

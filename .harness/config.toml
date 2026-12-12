@@ -58,6 +58,7 @@ fragments = [
   "catalog/agents.md.d/behavior/communication.md",
   "catalog/agents.md.d/behavior/ask_developer_when.md",
   "catalog/agents.md.d/behavior/working_with_text_artifacts.md",
+  "catalog/agents.md.d/behavior/editing_specifications.md",
   "catalog/agents.md.d/behavior/introducing_changes.md",
   "catalog/agents.md.d/behavior/restrictions/intro.md",
   "catalog/agents.md.d/behavior/restrictions/project.md",
