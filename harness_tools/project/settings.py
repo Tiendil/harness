@@ -6,6 +6,11 @@ from typing import cast
 
 from harness_tools.core import read_toml
 from harness_tools.project.entities import (
+    AGENTS_MD_ROOT,
+    SKILLS_ROOT,
+    SPECIFICATIONS_ROOT,
+    WORKERS_ROOT,
+    WORKFLOWS_ROOT,
     AgentsMdConfig,
     CatalogPath,
     Checkout,
@@ -14,6 +19,7 @@ from harness_tools.project.entities import (
     ImportedWorkerRoleConfig,
     InlineWorkerRoleConfig,
     RepositoryConfig,
+    SkillsConfig,
     SpecificationsConfig,
     WorkerRoleConfig,
     WorkerRoleName,
@@ -75,28 +81,37 @@ def _catalog_root(value: object, kind: str, project_root: Path) -> Path:
 
 
 def _specifications(config: dict[str, object], project_root: Path) -> SpecificationsConfig:
-    legacy = _catalog_paths(config.get("specs", []), "specs")
     section = _table(config.get("specifications", {}), "specifications")
-    specs = _catalog_paths(section.get("specs", []), "specs") if "specifications" in config else legacy
-    return SpecificationsConfig(root=_catalog_root(section.get("root", "specs"), "specs", project_root), specs=specs)
+    return SpecificationsConfig(
+        root=_catalog_root(section.get("root", SPECIFICATIONS_ROOT), "specs", project_root),
+        specs=_catalog_paths(section.get("specs", []), "specs"),
+    )
 
 
 def _workflows(config: dict[str, object], project_root: Path) -> WorkflowsConfig:
     section = _table(config.get("workflows", {}), "workflows")
     return WorkflowsConfig(
-        root=_catalog_root(section.get("root", ".harness/workflows"), "workflows", project_root),
+        root=_catalog_root(section.get("root", WORKFLOWS_ROOT), "workflows", project_root),
         fragments=_catalog_paths(section.get("fragments", []), "workflows"),
     )
 
 
-def _agents_md(config: dict[str, object]) -> AgentsMdConfig | None:
-    if "agents_md" not in config:
-        return None
-    section = _table(config["agents_md"], "agents_md")
+def _skills(config: dict[str, object], project_root: Path) -> SkillsConfig:
+    section = _table(config.get("skills", {}), "skills")
+    return SkillsConfig(
+        root=_catalog_root(section.get("root", SKILLS_ROOT), "skills", project_root),
+        shared=_catalog_paths(section.get("shared", []), "skills"),
+    )
+
+
+def _agents_md(config: dict[str, object], project_root: Path) -> AgentsMdConfig:
+    section = _table(config.get("agents_md"), "[agents_md]")
     return AgentsMdConfig(
+        root=_catalog_root(section.get("root", AGENTS_MD_ROOT), "agents_md", project_root),
+        shared=_catalog_paths(section.get("shared", []), "agents_md"),
         fragments=_paths(section.get("fragments"), "agents_md.fragments must be an array of fragment paths."),
         skipped_fragments=_paths(
-            section.get("skipped_fragments"), "agents_md.skipped_fragments must be an array of fragment paths."
+            section.get("skipped_fragments", []), "agents_md.skipped_fragments must be an array of fragment paths."
         ),
         embedded_specs=_paths(
             section.get("embedded_specs", []), "agents_md.embedded_specs must be an array of specification paths."
@@ -160,7 +175,7 @@ def _worker_role(entry: dict[str, object], label: str) -> WorkerRoleConfig:
     )
 
 
-def _workers(config: dict[str, object]) -> WorkersConfig:
+def _workers(config: dict[str, object], project_root: Path) -> WorkersConfig:
     section = _table(config.get("workers", {}), "workers")
     entries = section.get("role", [])
     if not isinstance(entries, list):
@@ -170,7 +185,11 @@ def _workers(config: dict[str, object]) -> WorkersConfig:
     for index, entry in enumerate(cast(list[object], entries), start=1):
         label = f"workers.role entry {index}"
         roles.append(_worker_role(_table(entry, label), label))
-    return WorkersConfig(roles=tuple(roles))
+    return WorkersConfig(
+        roles=tuple(roles),
+        root=_catalog_root(section.get("root", WORKERS_ROOT), "workers", project_root),
+        shared=_catalog_paths(section.get("shared", []), "workers"),
+    )
 
 
 def _repository(config: dict[str, object]) -> RepositoryConfig | None:
@@ -188,12 +207,12 @@ def read_config(checkout: Checkout) -> HarnessConfig:
     project_root = checkout.project_root.resolve()
     config = read_toml(project_root / CONFIG_PATH)
     return HarnessConfig(
-        skills=_catalog_paths(config.get("skills", []), "skills"),
+        agents_md=_agents_md(config, project_root),
+        skills=_skills(config, project_root),
         specifications=_specifications(config, project_root),
         workflows=_workflows(config, project_root),
-        agents_md=_agents_md(config),
         codex=_codex(config),
-        workers=_workers(config),
+        workers=_workers(config, project_root),
         repository=_repository(config),
     )
 

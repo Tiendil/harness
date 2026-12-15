@@ -7,9 +7,10 @@ from typing import cast
 import pytest
 
 from harness_tools.codex import generate_config, generate_roles, input_paths
-from harness_tools.project import Checkout, HarnessConfig, ImportedWorkerRoleConfig, WorkersConfig
+from harness_tools.project import AgentsMdConfig, Checkout, HarnessConfig, ImportedWorkerRoleConfig, WorkersConfig
 
 _PROJECT_CONFIG = ".harness/config.toml"
+_AGENTS_CONFIG = "[agents_md]\nfragments = []\n"
 _CATALOG_CONFIG = "catalog/codex/config.toml"
 _CODEX_CONFIG = ".codex/config.toml"
 _AGENTS = ".codex/agents"
@@ -53,7 +54,9 @@ class TestGenerateConfig:
     def test_selects_shared_server_with_project_overrides(self, checkout: Checkout) -> None:
         """Enable the selected MCP server and apply the project settings."""
         project = checkout.project_root
-        (project / _PROJECT_CONFIG).write_text('[codex]\nenabled_mcp_servers = ["playwright"]\n', encoding="utf-8")
+        (project / _PROJECT_CONFIG).write_text(
+            _AGENTS_CONFIG + '[codex]\nenabled_mcp_servers = ["playwright"]\n', encoding="utf-8"
+        )
         (project / ".harness/codex").mkdir()
         (project / ".harness/codex/config.toml").write_text("project_doc_max_bytes = 57\n", encoding="utf-8")
 
@@ -68,11 +71,11 @@ class TestGenerateConfig:
         """Reject an unknown MCP server before writing the generated configuration."""
         project = checkout.project_root
         config = project / _PROJECT_CONFIG
-        config.write_text("[codex]\n", encoding="utf-8")
+        config.write_text(_AGENTS_CONFIG + "[codex]\n", encoding="utf-8")
         generate_config(checkout)
         destination = project / _CODEX_CONFIG
         original = destination.read_bytes()
-        config.write_text('[codex]\nenabled_mcp_servers = ["missing"]\n', encoding="utf-8")
+        config.write_text(_AGENTS_CONFIG + '[codex]\nenabled_mcp_servers = ["missing"]\n', encoding="utf-8")
 
         with pytest.raises(ValueError, match="missing"):
             generate_config(checkout)
@@ -105,7 +108,7 @@ class TestGenerateRoles:
 
     def test_removes_stale_role_with_legacy_marker(self, checkout: Checkout, legacy_role: Path) -> None:
         """Prune generated roles from before the marker changed if no longer configured."""
-        (checkout.project_root / _PROJECT_CONFIG).write_text("", encoding="utf-8")
+        (checkout.project_root / _PROJECT_CONFIG).write_text(_AGENTS_CONFIG, encoding="utf-8")
 
         assert generate_roles(checkout) == 0
         assert not legacy_role.exists()
@@ -123,7 +126,7 @@ class TestGenerateRoles:
         (presets / "first.md").write_text("First instruction\n", encoding="utf-8")
         (presets / "second.md").write_text("Second instruction\n", encoding="utf-8")
         (project / _PROJECT_CONFIG).write_text(
-            '[[workers.role]]\nimport = "presets/worker.toml"\nname = "editor"\n',
+            _AGENTS_CONFIG + '[[workers.role]]\nimport = "presets/worker.toml"\nname = "editor"\n',
             encoding="utf-8",
         )
 
@@ -140,7 +143,7 @@ class TestGenerateRoles:
         config = project / _PROJECT_CONFIG
         config.write_text(_inline_role("worker"), encoding="utf-8")
         generate_roles(checkout)
-        config.write_text("", encoding="utf-8")
+        config.write_text(_AGENTS_CONFIG, encoding="utf-8")
 
         assert generate_roles(checkout) == 0
         assert not (project / _AGENTS / "worker.toml").exists()
@@ -148,7 +151,7 @@ class TestGenerateRoles:
     @pytest.mark.parametrize(
         ("invalid_section", "message"),
         [
-            ("skills = [1]\n", "skills"),
+            ("[skills]\nshared = [1]\n", "skills"),
             ('[workflows]\nroot = "../outside"\n', "root"),
         ],
     )
@@ -198,6 +201,7 @@ class TestInputPaths:
         (project / "description.md").write_text("This worker\n", encoding="utf-8")
         (project / "overridden.md").write_text("Used as an input\n", encoding="utf-8")
         config = HarnessConfig(
+            agents_md=AgentsMdConfig(fragments=()),
             workers=WorkersConfig(
                 roles=(ImportedWorkerRoleConfig(preset=Path("preset.toml"), fragments=(Path("overridden.md"),)),),
             ),
@@ -216,11 +220,11 @@ class TestInputPaths:
         overrides.parent.mkdir()
         overrides.write_text("project_doc_max_bytes = 57\n", encoding="utf-8")
 
-        assert overrides in input_paths(checkout, HarnessConfig())
+        assert overrides in input_paths(checkout, HarnessConfig(agents_md=AgentsMdConfig(fragments=())))
 
 
 def _inline_role(name: str) -> str:
-    return f'[[workers.role]]\nname = "{name}"\ndescription = "Worker"\nfragments = []\n'
+    return _AGENTS_CONFIG + f'[[workers.role]]\nname = "{name}"\ndescription = "Worker"\nfragments = []\n'
 
 
 def _read_toml(path: Path) -> dict[str, object]:

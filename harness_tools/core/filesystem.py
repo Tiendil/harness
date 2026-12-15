@@ -40,7 +40,8 @@ def _same_contents(source: Path, destination: Path) -> bool:
     return source.read_bytes() == destination.read_bytes()
 
 
-def _copy_file(source: Path, destination: Path) -> None:
+def copy_file(source: Path, destination: Path) -> None:
+    """Copy one file or link into an existing directory, preserving unchanged files."""
     if _same_contents(source, destination):
         source_stat = source.lstat()
         destination_stat = destination.lstat()
@@ -58,7 +59,7 @@ def _copy_file(source: Path, destination: Path) -> None:
 
 def _copy_path(source: Path, destination: Path) -> None:
     if source.is_symlink() or source.is_file():
-        _copy_file(source, destination)
+        copy_file(source, destination)
         return
     if not source.is_dir():
         raise ValueError(f"Expected a file or directory: {source}")

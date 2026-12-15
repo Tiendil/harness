@@ -2,14 +2,12 @@
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import ClassVar, NewType
+from typing import ClassVar
 
-from harness_tools.domain import ProjectPath
+from harness_tools.domain import ProjectPath, Sha256Digest
 
 LOCK_PATH = Path(".harness/version.lock")
 APPLY_HINT = "Run mise run harness:initialize and commit the resulting harness changes."
-
-Sha256Digest = NewType("Sha256Digest", str)
 
 
 @dataclass(frozen=True, slots=True)

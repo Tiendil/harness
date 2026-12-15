@@ -1,10 +1,12 @@
 """Collect, compare, and record the sources used to apply the harness."""
 
+from pathlib import Path
+
 from harness_tools.agents_md import input_paths as agents_md_inputs
 from harness_tools.catalog import CatalogFileMapping, file_pairs
 from harness_tools.codex import input_paths as codex_inputs
-from harness_tools.domain import ProjectPath, project_path
-from harness_tools.lock.entities import LOCK_PATH, HarnessLock, LockComparison, Sha256Digest
+from harness_tools.domain import ProjectPath, Sha256Digest, project_path
+from harness_tools.lock.entities import LOCK_PATH, HarnessLock, LockComparison
 from harness_tools.lock.operations import hash_file, package_sources, read_lock, write_lock
 from harness_tools.mise import AgentTaskTag, project_tasks, tasks_by_tags
 from harness_tools.project import CONFIG_PATH, Checkout, read_config
@@ -24,7 +26,17 @@ def _validate_catalog(
         raise ValueError(f"Installed catalog files differ from their sources:\n{details}")
 
 
-def build_lock(checkout: Checkout) -> HarnessLock:
+def recorded_sources(checkout: Checkout, lock: HarnessLock | None = None) -> dict[Path, Sha256Digest]:
+    """Expand recorded names without following links that may have changed since recording."""
+    if lock is None:
+        path = checkout.project_root / LOCK_PATH
+        if not path.exists():
+            return {}
+        lock = read_lock(path)
+    return {checkout.project_root / name: digest for name, digest in lock.files.items()}
+
+
+def build_lock(checkout: Checkout, recorded: dict[Path, Sha256Digest] | None = None) -> HarnessLock:
     """Build the source inventory and verify the installed catalog copies."""
     config = read_config(checkout)
     project_root = checkout.project_root
@@ -33,7 +45,9 @@ def build_lock(checkout: Checkout) -> HarnessLock:
     sources.update(codex_inputs(checkout, config))
     sources.update(package_sources(checkout.harness_root))
 
-    installed_files = file_pairs(checkout, config)
+    if recorded is None:
+        recorded = recorded_sources(checkout)
+    installed_files = file_pairs(checkout, config, recorded)
     for pair in installed_files:
         sources.update((pair.source, pair.installed))
 
@@ -51,8 +65,9 @@ def build_lock(checkout: Checkout) -> HarnessLock:
 
 def check_lock(checkout: Checkout) -> LockComparison:
     """Compare current inputs against the recorded lock."""
-    current = build_lock(checkout).files
-    recorded = read_lock(checkout.project_root / LOCK_PATH).files
+    lock = read_lock(checkout.project_root / LOCK_PATH)
+    current = build_lock(checkout, recorded_sources(checkout, lock)).files
+    recorded = lock.files
     return LockComparison(
         source_count=len(current),
         added=tuple(sorted(current.keys() - recorded.keys())),

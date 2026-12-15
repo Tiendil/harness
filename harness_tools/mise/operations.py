@@ -7,7 +7,8 @@ from pathlib import Path
 from typing import cast
 
 from harness_tools.domain import project_path
-from harness_tools.mise.entities import AgentTaskTag, InvalidTaskTagsError, MiseTask
+from harness_tools.mise.entities import AgentTaskTag, MiseTask
+from harness_tools.mise.errors import InvalidTaskTagsError
 
 
 def _parse_task_tags(name: str, tags: object) -> frozenset[str]:

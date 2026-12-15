@@ -3,7 +3,4 @@
 from typing import NewType
 
 ProjectPath = NewType("ProjectPath", str)
-
-
-class HarnessError(Exception):
-    """Base exception for failures defined by the harness."""
+Sha256Digest = NewType("Sha256Digest", str)

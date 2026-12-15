@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from harness_tools.domain import ProjectPath
-from harness_tools.lock.entities import HarnessLock, Sha256Digest
+from harness_tools.domain import ProjectPath, Sha256Digest
+from harness_tools.lock.entities import HarnessLock
 from harness_tools.lock.operations import hash_file, package_sources, read_lock, write_lock
 
 _FIRST_DIGEST = Sha256Digest(hashlib.sha256(b"first").hexdigest())

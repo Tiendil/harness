@@ -13,6 +13,8 @@ class AssetKind(StrEnum):
     SPECS = "specs"
     WORKFLOWS = "workflows"
     SKILLS = "skills"
+    AGENTS_MD = "agents.md.d"
+    WORKERS = "workers"
 
 
 class CopyDirection(StrEnum):

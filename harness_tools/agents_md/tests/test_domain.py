@@ -109,11 +109,6 @@ class TestInputPaths:
 
         assert input_paths(checkout, config) == (checkout.harness_root / ".harness/AGENTS.md.tera",)
 
-    def test_input_inventory_requires_agents_md_settings(self, checkout: Checkout) -> None:
-        """Require the optional settings when computing AGENTS.md inputs."""
-        with pytest.raises(ValueError, match=r"\[agents_md\]"):
-            input_paths(checkout, HarnessConfig())
-
 
 class TestSpecificationIndexLines:
     """Verify how the specification index reads and renders goals."""

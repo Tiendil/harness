@@ -10,7 +10,8 @@ from typing import assert_never
 from harness_tools.agents_md import generate as generate_agents_md
 from harness_tools.catalog import AssetKind, CopyDirection, sync_catalog
 from harness_tools.codex import generate_config, generate_roles
-from harness_tools.lock import APPLY_HINT, LOCK_PATH, LockComparison, check_lock, record_lock
+from harness_tools.core import HarnessError
+from harness_tools.lock import APPLY_HINT, LOCK_PATH, LockComparison, check_lock, record_lock, recorded_sources
 from harness_tools.project import Checkout, discover_checkout
 
 
@@ -91,7 +92,7 @@ def _generate(checkout: Checkout, target: _GenerationTarget) -> int:
                 assert_never(target)
     except subprocess.CalledProcessError as error:
         return error.returncode
-    except (OSError, ValueError) as error:
+    except (HarnessError, OSError, ValueError) as error:
         prefixes = {
             _GenerationTarget.AGENTS_MD: "",
             _GenerationTarget.CODEX_CONFIG: "Could not generate Codex configuration: ",
@@ -105,8 +106,8 @@ def _generate(checkout: Checkout, target: _GenerationTarget) -> int:
 def _sync(checkout: Checkout, direction: CopyDirection, asset: AssetKind | None) -> int:
     kinds = (asset,) if asset is not None else (AssetKind.SPECS, AssetKind.WORKFLOWS)
     try:
-        sync_catalog(checkout, direction, kinds)
-    except (OSError, ValueError) as error:
+        sync_catalog(checkout, direction, kinds, recorded_sources(checkout))
+    except (HarnessError, OSError, ValueError) as error:
         sys.stderr.write(f"Could not sync the harness catalog: {error}\n")
         return 1
     return 0
@@ -140,7 +141,7 @@ def _lock(checkout: Checkout, action: _LockAction) -> int:
                 return 0
             case _:
                 assert_never(action)
-    except (KeyError, OSError, TypeError, ValueError, subprocess.CalledProcessError) as error:
+    except (HarnessError, KeyError, OSError, TypeError, ValueError, subprocess.CalledProcessError) as error:
         sys.stderr.write(f"Could not process {LOCK_PATH}: {error}\n")
         return 1
 

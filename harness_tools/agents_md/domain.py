@@ -17,12 +17,6 @@ from harness_tools.specifications import files as specification_files
 from harness_tools.specifications import metadata as specification_metadata
 
 
-def _agents_config(config: HarnessConfig) -> AgentsMdConfig:
-    if config.agents_md is None:
-        raise ValueError(f"{CONFIG_PATH} must contain an [agents_md] table.")
-    return config.agents_md
-
-
 def _validation_failure(errors: list[str]) -> ValueError:
     return ValueError("AGENTS.md fragment validation failed:\n\n" + "\n\n".join(errors))
 
@@ -83,7 +77,7 @@ def _validate_fragments(checkout: Checkout, selection: AgentsMdConfig) -> None:
 def generate(checkout: Checkout) -> None:
     """Validate the fragment selection and regenerate AGENTS.md."""
     try:
-        selection = _agents_config(read_config(checkout))
+        selection = read_config(checkout).agents_md
     except (OSError, tomllib.TOMLDecodeError) as error:
         raise _validation_failure([f"Cannot read {CONFIG_PATH}: {error}"]) from error
     except ValueError as error:
@@ -100,7 +94,7 @@ def generate(checkout: Checkout) -> None:
 
 def input_paths(checkout: Checkout, config: HarnessConfig) -> tuple[Path, ...]:
     """Return the template and project files consumed by AGENTS.md generation."""
-    agents_config = _agents_config(config)
+    agents_config = config.agents_md
     return (
         checkout.harness_root / ".harness/AGENTS.md.tera",
         *(checkout.project_root / path for path in (*agents_config.fragments, *agents_config.embedded_specs)),
@@ -111,7 +105,7 @@ def input_paths(checkout: Checkout, config: HarnessConfig) -> tuple[Path, ...]:
 def specification_index_lines(checkout: Checkout) -> tuple[str, ...]:
     """List installed specifications and their goals in path order."""
     config = read_config(checkout)
-    agents_config = _agents_config(config)
+    agents_config = config.agents_md
     specifications = specification_metadata(
         checkout.project_root, config.specifications.root, agents_config.index_goal_prefixes_to_remove
     )
@@ -120,7 +114,8 @@ def specification_index_lines(checkout: Checkout) -> tuple[str, ...]:
 
 def mise_index_lines(tasks: Iterable[MiseTask], tag: str) -> tuple[str, ...]:
     """Format the tasks with the requested tag in name order."""
-    selected = sorted(tasks_by_tags(tasks, tag), key=lambda task: task.name)
+    selected = list(tasks_by_tags(tasks, tag))
+    selected.sort(key=lambda task: task.name)
     if not selected:
         return (f"No mise tasks are tagged `{tag}` in this repository.",)
     return tuple(

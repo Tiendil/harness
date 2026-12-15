@@ -697,6 +697,7 @@ A module MUST own the definitions and behavior specific to its responsibility.
 - `harness_tools.cli` owns the command-line interface, including argument parsing, command dispatch, and process exit status.
 - `harness_tools.codex` owns worker preset resolution and generation of Codex configuration and roles.
 - `harness_tools.core` owns shared domain-neutral technical functionality.
+  It owns `HarnessError`, the root exception for all harness tools.
 - `harness_tools.domain` owns shared harness concepts and rules.
 - `harness_tools.donna` owns interaction with Donna, including workflow discovery.
 - `harness_tools.lock` owns the harness lock input inventory, detects catalog drift, and checks and records `.harness/version.lock`.
@@ -711,7 +712,9 @@ Paths in role placement rules are relative to the source directory of the file's
 Each Python source file MUST have one of the following roles.
 
 - **Domain** — `domain.py` implements the rules and workflows owned by its module.
-- **Entities** — `entities.py` defines types and values that represent its module's concepts.
+- **Entities** — `entities.py` defines data types and values that represent its module's concepts.
+- **Errors** — A module MUST define its exception classes in `errors.py` at its package root, following `./specs/python/errors.exceptions.md`.
+  Harness exceptions MUST use single inheritance.
 - **Operations** — `operations.py` implements interactions with the filesystem and external tools.
 - **Settings** — `settings.py` defines how its module loads and validates its configuration.
 - **Tests** — Python files in the module's `tests` subpackage contain its tests and test support code.
@@ -724,6 +727,7 @@ Each Python source file MUST have one of the following roles.
 ## Permitted module and role pairs
 
 Every declared module MAY contain files with the Public, Private, and Tests roles.
+The `catalog`, `core`, and `mise` modules MAY also use the Errors role.
 
 The following subpackages of `harness_tools` MAY also contain files with the listed roles.
 
@@ -746,7 +750,7 @@ A Public file that exposes a definition from another file in its own module MUST
 ### Role dependencies
 
 Role dependency rules apply when files with different roles belong directly to the same module.
-Within that scope, files with any role MAY import files with the Private role.
+Within that scope, files with any role MAY import files with the Errors or Private role.
 Other imports within that scope are allowed only when their direction is listed below.
 
 - Domain — Entities, Operations, and Settings.

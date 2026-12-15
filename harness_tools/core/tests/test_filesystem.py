@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from harness_tools.core import copy_paths, find_files, write_bytes_atomically
+from harness_tools.core import copy_file, copy_paths, find_files, write_bytes_atomically
 
 _SELECTED = Path("selected")
 
@@ -48,6 +48,40 @@ class TestFindFiles:
     def test_missing_root(self, tmp_path: Path) -> None:
         """Return no matches for an absent root."""
         assert not find_files(tmp_path / "missing", "*")
+
+
+class TestCopyFile:
+    """Verify copies to an individual destination."""
+
+    def test_keeps_unchanged_destination(self, roots: tuple[Path, Path]) -> None:
+        """Keep the original file when a second copy has identical contents."""
+        source_root, destination_root = roots
+        source = source_root / _SELECTED
+        installed = destination_root / _SELECTED
+        source.write_bytes(b"Shared")
+        copy_file(source, installed)
+        inode = installed.stat().st_ino
+
+        copy_file(source, installed)
+
+        assert installed.stat().st_ino == inode
+        assert installed.read_bytes() == b"Shared"
+
+    def test_replaces_only_the_named_file(self, roots: tuple[Path, Path]) -> None:
+        """Use the destination name and preserve other files in the directory."""
+        source_root, destination_root = roots
+        source = source_root / "source"
+        source.write_bytes(b"Shared")
+        installed = destination_root / "installed"
+        installed.write_bytes(b"Previous")
+        local = destination_root / "local"
+        local.write_bytes(b"Project only")
+
+        copy_file(source, installed)
+
+        assert installed.read_bytes() == b"Shared"
+        assert local.read_bytes() == b"Project only"
+        assert not (destination_root / source.name).exists()
 
 
 class TestCopyPaths:

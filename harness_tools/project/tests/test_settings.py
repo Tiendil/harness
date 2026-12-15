@@ -13,6 +13,7 @@ from harness_tools.project import (
     ImportedWorkerRoleConfig,
     InlineWorkerRoleConfig,
     RepositoryConfig,
+    SkillsConfig,
     SpecificationsConfig,
     WorkerRoleName,
     WorkersConfig,
@@ -21,9 +22,13 @@ from harness_tools.project import (
     read_config,
     read_worker_preset,
 )
+from harness_tools.project.settings import _agents_md, _skills, _specifications, _workers, _workflows
 
+_AGENTS_CONFIG = "[agents_md]\nfragments = []\n"
 _FULL_CONFIGURATION = """
-skills = ["session", "research"]
+[skills]
+root = "tools/skills"
+shared = ["session", "research"]
 
 [specifications]
 root = "docs/specs"
@@ -34,13 +39,18 @@ root = ".harness/custom-workflows"
 fragments = ["polish/part.md"]
 
 [agents_md]
-fragments = ["notes.md"]
-skipped_fragments = ["ignored.md"]
+root = "instructions"
+shared = ["common.md"]
+fragments = ["instructions/notes.md", "instructions/common.md"]
 embedded_specs = ["docs/specs/intro.md"]
 index_goal_prefixes_to_remove = ["This document describes "]
 
 [codex]
 enabled_mcp_servers = ["browser"]
+
+[workers]
+root = "team"
+shared = ["roles", "presets/worker.toml"]
 
 [[workers.role]]
 name = "editor"
@@ -48,7 +58,7 @@ description = "An editor"
 fragments = ["first.md", "second.md"]
 
 [[workers.role]]
-import = "presets/worker.toml"
+import = "team/presets/worker.toml"
 name = "custom"
 description = { file = "override.md" }
 fragments = []
@@ -93,11 +103,11 @@ class TestReadConfig:
         for root, name in ((harness, "harness"), (target, "target")):
             config = root / ".harness/config.toml"
             config.parent.mkdir(parents=True)
-            config.write_text(f'skills = ["{name}"]\n', encoding="utf-8")
+            config.write_text(_AGENTS_CONFIG + f'[skills]\nshared = ["{name}"]\n', encoding="utf-8")
 
         checkout = Checkout(harness_root=harness, project_root=target)
 
-        assert read_config(checkout) == HarnessConfig(skills=(CatalogPath("target"),))
+        assert read_config(checkout).skills.shared == (CatalogPath("target"),)
 
     def test_missing_target_configuration(self, tmp_path: Path) -> None:
         """Report when the selected checkout lacks a harness configuration."""
@@ -106,30 +116,40 @@ class TestReadConfig:
         with pytest.raises(FileNotFoundError):
             read_config(checkout)
 
-    def test_defaults_for_empty_configuration(self, tmp_path: Path) -> None:
-        """Use defaults for every omitted optional section."""
-        checkout = _checkout_with_config(tmp_path, "")
+    def test_requires_agents_md_table(self, tmp_path: Path) -> None:
+        """Reject a missing mandatory table during loading."""
+        checkout = _checkout_with_config(tmp_path, "[skills]\nshared = []\n")
 
-        assert read_config(checkout) == HarnessConfig()
+        with pytest.raises(ValueError, match="agents_md"):
+            read_config(checkout)
+
+    def test_defaults_for_minimal_configuration(self, tmp_path: Path) -> None:
+        """Use defaults for every omitted optional section."""
+        checkout = _checkout_with_config(tmp_path, _AGENTS_CONFIG)
+
+        assert read_config(checkout) == HarnessConfig(agents_md=AgentsMdConfig(fragments=()))
 
     def test_loads_all_configured_sections(self, tmp_path: Path) -> None:
         """Parse the complete configuration into typed values."""
         checkout = _checkout_with_config(tmp_path, _FULL_CONFIGURATION)
 
         assert read_config(checkout) == HarnessConfig(
-            skills=(CatalogPath("session"), CatalogPath("research")),
+            skills=SkillsConfig(root=Path("tools/skills"), shared=(CatalogPath("session"), CatalogPath("research"))),
             specifications=SpecificationsConfig(root=Path("docs/specs"), specs=(CatalogPath("meta/format.md"),)),
             workflows=WorkflowsConfig(
                 root=Path(".harness/custom-workflows"), fragments=(CatalogPath("polish/part.md"),)
             ),
             agents_md=AgentsMdConfig(
-                fragments=(Path("notes.md"),),
-                skipped_fragments=(Path("ignored.md"),),
+                root=Path("instructions"),
+                shared=(CatalogPath("common.md"),),
+                fragments=(Path("instructions/notes.md"), Path("instructions/common.md")),
                 embedded_specs=(Path("docs/specs/intro.md"),),
                 index_goal_prefixes_to_remove=("This document describes ",),
             ),
             codex=CodexConfig(enabled_mcp_servers=("browser",)),
             workers=WorkersConfig(
+                root=Path("team"),
+                shared=(CatalogPath("roles"), CatalogPath("presets/worker.toml")),
                 roles=(
                     InlineWorkerRoleConfig(
                         name=WorkerRoleName("editor"),
@@ -137,7 +157,7 @@ class TestReadConfig:
                         fragments=(Path("first.md"), Path("second.md")),
                     ),
                     ImportedWorkerRoleConfig(
-                        preset=Path("presets/worker.toml"),
+                        preset=Path("team/presets/worker.toml"),
                         name=WorkerRoleName("custom"),
                         description=Path("override.md"),
                         fragments=(),
@@ -147,21 +167,9 @@ class TestReadConfig:
             repository=RepositoryConfig(url="https://example.test/harness.git", ref="main"),
         )
 
-    def test_legacy_specification_list(self, tmp_path: Path) -> None:
-        """Parse the legacy top-level specification selection."""
-        checkout = _checkout_with_config(tmp_path, 'specs = ["meta/format.md"]\n')
-
-        assert read_config(checkout).specifications == SpecificationsConfig(specs=(CatalogPath("meta/format.md"),))
-
-    def test_explicit_specifications_table_takes_precedence(self, tmp_path: Path) -> None:
-        """Keep the modern specification selection when the legacy field is also present."""
-        checkout = _checkout_with_config(tmp_path, 'specs = ["legacy.md"]\n[specifications]\nspecs = []\n')
-
-        assert read_config(checkout).specifications == SpecificationsConfig()
-
     def test_imported_role_without_overrides(self, tmp_path: Path) -> None:
         """Leave omitted overrides unset so Codex can inherit the preset values."""
-        checkout = _checkout_with_config(tmp_path, '[[workers.role]]\nimport = "worker.toml"\n')
+        checkout = _checkout_with_config(tmp_path, _AGENTS_CONFIG + '[[workers.role]]\nimport = "worker.toml"\n')
 
         assert read_config(checkout).workers == WorkersConfig(
             roles=(ImportedWorkerRoleConfig(preset=Path("worker.toml")),),
@@ -171,28 +179,26 @@ class TestReadConfig:
         ("content", "message"),
         [
             ("skills = 1", "skills"),
-            ('skills = [""]', "skills"),
-            ('skills = ["/outside"]', "skills"),
-            ('skills = ["."]', "skills"),
-            ('skills = ["../outside"]', "skills"),
+            ('[skills]\nshared = [""]', "skills"),
+            ('[skills]\nshared = ["/outside"]', "skills"),
+            ('[skills]\nshared = ["."]', "skills"),
+            ('[skills]\nshared = ["../outside"]', "skills"),
+            ('[skills]\nroot = "../outside"', "root"),
             ("specifications = []", "specifications"),
-            ('specs = ["../outside.md"]', "specs"),
+            ('[specifications]\nspecs = ["../outside.md"]', "specs"),
             ('[specifications]\nroot = "/outside"\nspecs = ["valid.md"]', "root"),
             ('[specifications]\nroot = "../outside"\nspecs = []', "root"),
-            ("specs = [1]\n[specifications]\nspecs = []", "specs"),
             ("[specifications]\nspecs = [1]", "specs"),
             ("workflows = false", "workflows"),
             ('[workflows]\nroot = "/outside"\nfragments = []', "root"),
             ('[workflows]\nroot = "../outside"\nfragments = []', "root"),
             ('[workflows]\nfragments = ["../outside"]', "workflows"),
-            ("[agents_md]\nfragments = []", "skipped_fragments"),
-            ("[agents_md]\nskipped_fragments = []", "fragments"),
-            ("[agents_md]\nfragments = [1]\nskipped_fragments = []", "fragments"),
-            ("[agents_md]\nfragments = []\nskipped_fragments = []\nembedded_specs = 1", "embedded_specs"),
-            (
-                "[agents_md]\nfragments = []\nskipped_fragments = []\nindex_goal_prefixes_to_remove = [1]",
-                "index_goal_prefixes_to_remove",
-            ),
+            ("[agents_md]", "fragments"),
+            ("[agents_md]\nfragments = [1]", "fragments"),
+            ('[agents_md]\nfragments = []\nshared = ["../outside"]', "agents_md"),
+            ('[agents_md]\nfragments = []\nroot = ""', "root"),
+            ("[agents_md]\nfragments = []\nembedded_specs = 1", "embedded_specs"),
+            ("[agents_md]\nfragments = []\nindex_goal_prefixes_to_remove = [1]", "index_goal_prefixes_to_remove"),
             ("codex = []", "codex"),
             ("[codex]\nenabled_mcp_servers = [1]", "enabled_mcp_servers"),
             ('[codex]\nenabled_mcp_servers = [""]', "enabled_mcp_servers"),
@@ -200,6 +206,8 @@ class TestReadConfig:
             ('[repository]\nurl = "example.test"', "ref"),
             ('[repository]\nurl = 1\nref = "main"', "url"),
             ("workers = false", "workers"),
+            ('[workers]\nshared = ["../outside"]', "workers"),
+            ('[workers]\nroot = "/outside"', "root"),
             ("[workers]\nrole = 1", "role"),
             ("[workers]\nrole = [1]", "role"),
             ('[[workers.role]]\ndescription = "Editor"\nfragments = []', "name"),
@@ -219,19 +227,81 @@ class TestReadConfig:
     )
     def test_rejects_malformed_fields(self, tmp_path: Path, content: str, message: str) -> None:
         """Report an invalid field while reading the whole configuration."""
+        if "[agents_md]" not in content:
+            content += "\n" + _AGENTS_CONFIG
         checkout = _checkout_with_config(tmp_path, content)
 
         with pytest.raises(ValueError, match=message):
             read_config(checkout)
 
-    @pytest.mark.parametrize("section", ["specifications", "workflows"])
+    @pytest.mark.parametrize("section", ["specifications", "workflows", "skills", "agents_md", "workers"])
     def test_eagerly_rejects_symlink_install_root(self, tmp_path: Path, section: str) -> None:
         """Validate destination containment even when no catalog assets are selected."""
-        checkout = _checkout_with_config(tmp_path, f'[{section}]\nroot = "linked"\n')
+        settings = f'[{section}]\nroot = "linked"\n'
+        settings += "fragments = []\n" if section == "agents_md" else _AGENTS_CONFIG
+        checkout = _checkout_with_config(tmp_path, settings)
         (checkout.project_root / "linked").symlink_to(tmp_path, target_is_directory=True)
 
         with pytest.raises(ValueError, match="root"):
             read_config(checkout)
+
+
+class TestSpecifications:  # pylint: disable=too-few-public-methods
+    """Verify which section selects specifications."""
+
+    def test_ignores_top_level_specs(self, tmp_path: Path) -> None:
+        """Only the specifications table selects shared specifications."""
+        assert _specifications({"specs": ["legacy.md"]}, tmp_path) == SpecificationsConfig()
+
+
+class TestWorkflows:  # pylint: disable=too-few-public-methods
+    """Verify workflow selection defaults."""
+
+    def test_preserves_selection_order(self, tmp_path: Path) -> None:
+        """Retain the configured order under the default root."""
+        assert _workflows({"workflows": {"fragments": ["z.md", "a.md"]}}, tmp_path) == WorkflowsConfig(
+            fragments=(CatalogPath("z.md"), CatalogPath("a.md")),
+        )
+
+
+class TestSkills:
+    """Verify the shared skill selection table."""
+
+    def test_selects_shared_skill_under_default_root(self, tmp_path: Path) -> None:
+        """Use the standard installation root when only shared skills are configured."""
+        assert _skills({"skills": {"shared": ["session"]}}, tmp_path) == SkillsConfig(
+            root=Path(".agents/skills"), shared=(CatalogPath("session"),)
+        )
+
+    def test_empty_table_selects_no_skills(self, tmp_path: Path) -> None:
+        """Leave the shared selection empty when the field is omitted."""
+        assert not _skills({"skills": {}}, tmp_path).shared
+
+    def test_rejects_legacy_array(self, tmp_path: Path) -> None:
+        """Require a table even when the previous array contains valid skill paths."""
+        with pytest.raises(ValueError, match="skills.*table"):
+            _skills({"skills": ["session"]}, tmp_path)
+
+
+class TestAgentsMd:  # pylint: disable=too-few-public-methods
+    """Verify that rendering inputs and shared selections are independent."""
+
+    def test_rendered_fragments_can_all_be_local(self, tmp_path: Path) -> None:
+        """Referencing a fragment does not select it for return."""
+        fragment = ".harness/agents.md.d/project.md"
+        assert _agents_md({"agents_md": {"fragments": [fragment]}}, tmp_path) == AgentsMdConfig(
+            fragments=(Path(fragment),),
+        )
+
+
+class TestWorkers:  # pylint: disable=too-few-public-methods
+    """Verify selection of shared worker files."""
+
+    def test_shared_files_do_not_require_roles(self, tmp_path: Path) -> None:
+        """Select worker resources independently of the active role definitions."""
+        assert _workers({"workers": {"shared": ["descriptions"]}}, tmp_path) == WorkersConfig(
+            shared=(CatalogPath("descriptions"),),
+        )
 
 
 class TestReadWorkerPreset:

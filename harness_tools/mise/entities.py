@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from enum import StrEnum
 
-from harness_tools.domain import HarnessError, ProjectPath
+from harness_tools.domain import ProjectPath
 
 
 class AgentTaskTag(StrEnum):
@@ -11,10 +11,6 @@ class AgentTaskTag(StrEnum):
 
     AGENT = "agent"
     AGENT_ASK = "agent-ask"
-
-
-class InvalidTaskTagsError(HarnessError, ValueError):
-    """Mise returned malformed or ambiguous agent task tags."""
 
 
 @dataclass(frozen=True, slots=True)

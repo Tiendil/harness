@@ -1,4 +1,6 @@
-skills = ["session"]
+[skills]
+root = ".agents/skills"
+shared = ["session"]
 
 [specifications]
 root = "specs"
@@ -74,8 +76,6 @@ fragments = [
   "catalog/agents.md.d/cli_tools/rg.md",
   "catalog/agents.md.d/cli_tools/difftastic.md",
 ]
-
-skipped_fragments = []
 
 # Codex worker roles. Import paths and inline file references are relative to the repository root.
 # An entry can override whole preset fields. File references in a preset are relative to its directory.

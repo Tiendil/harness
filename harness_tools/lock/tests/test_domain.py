@@ -8,10 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from harness_tools.domain import ProjectPath
-from harness_tools.lock import check_lock, record_lock
+from harness_tools.domain import ProjectPath, Sha256Digest
+from harness_tools.lock import check_lock, record_lock, recorded_sources
 from harness_tools.lock.domain import build_lock
-from harness_tools.lock.entities import Sha256Digest
 from harness_tools.lock.operations import read_lock
 from harness_tools.project import Checkout
 
@@ -28,7 +27,7 @@ def _checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Checkout:
     targets = (
         (
             project / _CONFIG,
-            '[agents_md]\nfragments = []\nskipped_fragments = []\n[specifications]\nspecs = ["reused.md"]\n',
+            '[agents_md]\nfragments = []\n[specifications]\nspecs = ["reused.md"]\n',
         ),
         (project / _SHARED_SPEC, "Shared content\n"),
         (harness / "catalog/specs/reused.md", "Shared content\n"),
@@ -42,6 +41,38 @@ def _checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Checkout:
     (tmp_path / "mise").chmod(0o755)
     monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
     return Checkout(harness_root=harness, project_root=project)
+
+
+@pytest.fixture(name="deleted_source")
+def _deleted_source(checkout: Checkout) -> Path:
+    config = checkout.project_root / _CONFIG
+    config.write_text(config.read_text(encoding="utf-8") + '[skills]\nshared = ["session"]\n', encoding="utf-8")
+    source = checkout.harness_root / "catalog/skills/session/guide.md"
+    installed = checkout.project_root / ".agents/skills/session/guide.md"
+    for path in (source, installed):
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"Shared guide")
+    record_lock(checkout)
+    source.unlink()
+    return source
+
+
+class TestRecordedSources:
+    """Verify which recorded paths are available for synchronization."""
+
+    def test_missing_lock(self, checkout: Checkout) -> None:
+        """Start with no baselines before the first lock recording."""
+        assert recorded_sources(checkout) == {}
+
+    def test_pairs_by_absolute_paths(self, checkout: Checkout) -> None:
+        """Expose file hashes under the paths used by catalog operations."""
+        record_lock(checkout)
+
+        recorded = recorded_sources(checkout)
+
+        digest = Sha256Digest(hashlib.sha256(b"Shared content\n").hexdigest())
+        assert recorded[checkout.project_root / _CATALOG_SPEC] == digest
+        assert recorded[checkout.project_root / _SHARED_SPEC] == digest
 
 
 class TestBuildLock:
@@ -107,6 +138,15 @@ class TestBuildLock:
 class TestCheckLock:
     """Verify how the lock comparison describes the checkout."""
 
+    def test_rejects_missing_catalog_file_in_selected_directory(
+        self, checkout: Checkout, deleted_source: Path
+    ) -> None:
+        """Reject a missing file even after it disappears from the current catalog listing."""
+        with pytest.raises((OSError, ValueError), match=r"guide\.md"):
+            check_lock(checkout)
+
+        assert not deleted_source.exists()
+
     def test_matches_recorded_sources(self, checkout: Checkout) -> None:
         """Report an empty difference against the current lock."""
         count = record_lock(checkout)
@@ -165,6 +205,17 @@ class TestCheckLock:
 
 class TestRecordLock:
     """Verify repeatability and protection against catalog drift."""
+
+    def test_retains_lock_after_shared_file_disappears(self, checkout: Checkout, deleted_source: Path) -> None:
+        """Protect the lock from dropping a pair whose installed file remains selected."""
+        lock_path = checkout.project_root / _LOCK
+        original_lock = lock_path.read_bytes()
+
+        with pytest.raises((OSError, ValueError), match=r"guide\.md"):
+            record_lock(checkout)
+
+        assert not deleted_source.exists()
+        assert lock_path.read_bytes() == original_lock
 
     def test_repeated_record_keeps_same_bytes(self, checkout: Checkout) -> None:
         """Record the same manifest for the same sources."""

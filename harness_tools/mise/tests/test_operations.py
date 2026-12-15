@@ -10,7 +10,7 @@ import pytest
 
 from harness_tools.domain import ProjectPath
 from harness_tools.mise import MiseTask, apply_dotfile, project_tasks, tasks_by_tags
-from harness_tools.mise.entities import InvalidTaskTagsError
+from harness_tools.mise.errors import InvalidTaskTagsError
 from harness_tools.mise.operations import _parse_task_tags
 
 
@@ -68,10 +68,10 @@ class TestProjectTasks:
         listed = project_tasks(project)
 
         assert [(task.name, task.description, task.source, task.tags) for task in listed] == [
-            ("inside", "Project", "mise.toml", {"agent"}),
-            ("ask", "Approval", "tasks.toml", {"other", "agent-ask"}),
-            ("ci", "Build", "ci.toml", {"ci"}),
-            ("plain", "Plain", "tasks.toml", set()),
+            ("inside", "Project", ProjectPath("mise.toml"), frozenset({"agent"})),
+            ("ask", "Approval", ProjectPath("tasks.toml"), frozenset({"other", "agent-ask"})),
+            ("ci", "Build", ProjectPath("ci.toml"), frozenset({"ci"})),
+            ("plain", "Plain", ProjectPath("tasks.toml"), frozenset[str]()),
         ]
 
     def test_empty_task_list(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -99,11 +99,6 @@ class TestProjectTasks:
             ([None], "entries must be objects"),
             ([{"name": "invalid"}], "source must be a path"),
             ([{"source": "mise.toml"}], "name and description must be strings"),
-            ([{"name": "missing", "description": "Missing tags", "source": "mise.toml"}], "tags must be an array"),
-            (
-                [{"name": "conflict", "description": "", "source": "mise.toml", "tags": ["agent", "agent-ask"]}],
-                "both",
-            ),
         ],
     )
     def test_rejects_malformed_metadata(
@@ -113,6 +108,25 @@ class TestProjectTasks:
         _use_mise_output(tmp_path, monkeypatch, payload)
 
         with pytest.raises(ValueError, match=message):
+            project_tasks(tmp_path)
+
+    @pytest.mark.parametrize(
+        ("payload", "message"),
+        [
+            ([{"name": "missing", "description": "Missing tags", "source": "mise.toml"}], "tags must be an array"),
+            (
+                [{"name": "conflict", "description": "", "source": "mise.toml", "tags": ["agent", "agent-ask"]}],
+                "both",
+            ),
+        ],
+    )
+    def test_rejects_invalid_task_tags(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, payload: object, message: str
+    ) -> None:
+        """Report missing or conflicting task tags through the harness error hierarchy."""
+        _use_mise_output(tmp_path, monkeypatch, payload)
+
+        with pytest.raises(InvalidTaskTagsError, match=message):
             project_tasks(tmp_path)
 
 
@@ -134,7 +148,10 @@ class TestTasksByTags:
         """An empty or unrelated request matches no tasks."""
         task = MiseTask("test", "Test", ProjectPath("mise.toml"), frozenset({"ci"}))
 
-        assert tasks_by_tags([task], *tags) == ()
+        matches = tasks_by_tags([task], *tags)
+
+        assert isinstance(matches, tuple)
+        assert not matches
 
 
 class TestApplyDotfile:

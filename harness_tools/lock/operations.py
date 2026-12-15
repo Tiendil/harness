@@ -7,8 +7,8 @@ from pathlib import Path, PurePosixPath
 from typing import cast
 
 from harness_tools.core import find_files, write_bytes_atomically
-from harness_tools.domain import ProjectPath
-from harness_tools.lock.entities import APPLY_HINT, LOCK_PATH, HarnessLock, Sha256Digest
+from harness_tools.domain import ProjectPath, Sha256Digest
+from harness_tools.lock.entities import APPLY_HINT, LOCK_PATH, HarnessLock
 
 _SHA256_DIGEST = re.compile(r"[0-9a-f]{64}")
 
