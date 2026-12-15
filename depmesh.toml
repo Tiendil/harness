@@ -275,6 +275,7 @@ input = { type = "any", items = [
     "@/harness_tools/codex/settings.py",
   ] },
   { type = "glob", pattern = "@/harness_tools/project/**/*.py" },
+  { type = "glob", pattern = "@/.harness/workers/presets/*.toml" },
   { type = "glob", pattern = "@/catalog/workers/presets/*.toml" },
 ] }
 output = { type = "list", artifacts = ["@/specs/behavior/configuration.md"] }
@@ -290,6 +291,7 @@ output = { type = "union", items = [
     "@/harness_tools/codex/settings.py",
   ] },
   { type = "files", pattern = "@/harness_tools/project/**/*.py" },
+  { type = "files", pattern = "@/.harness/workers/presets/*.toml" },
   { type = "files", pattern = "@/catalog/workers/presets/*.toml" },
 ] }
 

@@ -108,6 +108,58 @@ class TestMain:
         assert "sync install workers/roles/editor.md" in diagnostic
         assert not (project / ".codex/agents/editor.toml").exists()
 
+    def test_returns_only_selected_worker_presets_and_descriptions(
+        self, recorded_checkout: Checkout, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Render installed edits and keep the imported local preset and its override project-owned."""
+        project = recorded_checkout.project_root
+        catalog = recorded_checkout.harness_root / "catalog/workers"
+        target = project / "team"
+        (project / ".harness/config.toml").write_text(
+            '[agents_md]\nfragments = []\n[workers]\nroot = "team"\n'
+            'shared = ["presets/editor.toml", "descriptions/editor.md", "roles/editor.md"]\n'
+            '[[workers.role]]\nimport = "team/presets/editor.toml"\n'
+            '[[workers.role]]\nimport = "team/presets/local.toml"\n'
+            'description = { file = "team/descriptions/local.md" }\n',
+            encoding="utf-8",
+        )
+        fields = 'description = { file = "../descriptions/editor.md" }\nfragments = ["../roles/editor.md"]\n'
+        for path, content in (
+            (catalog / "presets/editor.toml", 'name = "editor"\n' + fields),
+            (catalog / "descriptions/editor.md", "Original"),
+            (catalog / "roles/editor.md", "Edit"),
+            (target / "presets/local.toml", 'name = "local"\n' + fields),
+            (target / "descriptions/local.md", "Project override"),
+        ):
+            path.parent.mkdir(parents=True)
+            path.write_text(content, encoding="utf-8")
+        args = ["harness_tools", "--project-root", str(project)]
+        monkeypatch.setattr(sys, "argv", [*args, "sync", "install", "workers"])
+        assert main() == 0
+        record_lock(recorded_checkout)
+        edited = 'name = "writer"\n' + fields
+        (target / "presets/editor.toml").write_text(edited, encoding="utf-8")
+        (target / "descriptions/editor.md").write_bytes(b"Updated")
+
+        monkeypatch.setattr(sys, "argv", [*args, "generate", "codex-roles"])
+        assert main() == 0
+        roles = project / ".codex/agents"
+        assert read_toml(roles / "writer.toml") == {
+            "name": "writer",
+            "description": "Updated",
+            "developer_instructions": "Edit",
+        }
+        assert read_toml(roles / "local.toml")["description"] == "Project override"
+        assert read_toml(catalog / "presets/editor.toml")["name"] == "editor"
+        assert (catalog / "descriptions/editor.md").read_bytes() == b"Original"
+
+        monkeypatch.setattr(sys, "argv", [*args, "sync", "return"])
+        assert main() == 0
+        assert (catalog / "presets/editor.toml").read_text(encoding="utf-8") == edited
+        assert (catalog / "descriptions/editor.md").read_bytes() == b"Updated"
+        assert not (catalog / "presets/local.toml").exists()
+        assert not (catalog / "descriptions/local.md").exists()
+
     @pytest.mark.parametrize(
         "command",
         [
