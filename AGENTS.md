@@ -203,7 +203,7 @@ This index lists the available specifications and their goals.
 - `specs/meta/dictionary.md` — conventions for project-level dictionaries and shared project terminology.
 - `specs/meta/directories.md` — conventions for organizing specification files into subject areas.
 - `specs/meta/format.md` — the structure and style conventions for specifications in this project.
-- `specs/meta/language.md` — language conventions for specifications and for written communication among agents and with the developer.
+- `specs/meta/language.md` — language conventions for project documentation, specifications, and written communication among agents and with the developer.
 - `specs/meta/project_areas.md` — the specification areas used by the shared harness.
 - `specs/programming/code.md` — conventions for program implementations.
 - `specs/programming/content.md` — content requirements for programming specifications.
@@ -403,15 +403,16 @@ A specification used solely to govern the catalog MUST be referenced at its cano
 
 ## Goal of the document
 
-This document describes language conventions for specifications and for written communication among agents and with the developer.
+This document describes language conventions for project documentation, specifications, and written communication among agents and with the developer.
 
 ## Scope
 
-This specification applies to prose in specifications and to messages agents write to one another or to the developer.
+This specification applies to prose in project documentation and specifications.
+It also applies to messages agents write to one another or to the developer.
 
 ## Prose
 
-Prose SHOULD address its intended human readers and provide the context they need.
+Prose SHOULD give its primary readers the context they need.
 Prose SHOULD explain or reference project knowledge that readers need to understand or act on the text.
 Prose SHOULD use a limited vocabulary of familiar words and keep sentence structures simple.
 Prose SHOULD NOT use rare, ornate, invented, or needlessly formal wording when familiar wording conveys the intended meaning.
@@ -428,6 +429,12 @@ A sentence SHOULD name the actor when responsibility matters.
 Long noun phrases SHOULD be rewritten when they obscure relationships between components, actions, or properties.
 A sentence SHOULD repeat a name when a pronoun or other reference could identify more than one thing.
 
+Prose SHOULD use direct, affirmative phrasing by default.
+Agent instructions SHOULD state actions and their conditions directly.
+When humans are the primary readers, prose SHOULD use a direct contrast if both sides are accurate and the comparison helps readers recognize a problem, understand a tradeoff, or see why an action matters.
+
+Revisions SHOULD preserve the author's intended meaning and emphasis.
+
 Prose SHOULD state conditions, alternatives, and the order of actions explicitly where they affect interpretation.
 Prose SHOULD state quantities, units, and bounds precisely where they affect behavior.
 Distinctions such as “all” versus “some” or “either” versus “both” SHOULD be explicit where they affect behavior.
@@ -436,7 +443,7 @@ Vague qualifiers such as “fast,” “adequate,” or “normally” SHOULD be
 Prose SHOULD NOT use idioms, decorative metaphors, or promotional claims.
 Prose SHOULD NOT use rhetorical questions or filler.
 Prose SHOULD state uncertainty and missing information plainly where they affect interpretation.
-A specification or message MAY depart from these recommendations when doing so improves readability or when strict adherence would add little practical value.
+A document whose primary readers are humans MAY depart from these prose recommendations when doing so improves readability or when strict adherence offers those readers little practical value.
 
 ## Normative requirements
 
@@ -533,6 +540,12 @@ Code SHOULD use static exhaustiveness checking to verify that coverage when supp
 Callers MUST NOT rely on behavior outside the interface’s contract, including implementation details they can see in the source code or observe at runtime.
 
 A module MAY expose a public interface before it has production callers if a current requirement calls for the capability and direct tests verify the interface’s documented contract.
+
+### Visibility
+
+A code element's visibility MUST follow its intended interface contract.
+Private visibility MUST express an intentional restriction on use outside the element's owning scope.
+The absence of current external callers MUST NOT by itself justify private visibility.
 
 ## Types at module boundaries
 
