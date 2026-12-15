@@ -8,9 +8,11 @@ from pathlib import Path
 
 import pytest
 
+from harness_tools.catalog import AssetKind, CatalogFileMapping, CopyDirection, sync_catalog
 from harness_tools.domain import ProjectPath, Sha256Digest
 from harness_tools.lock import check_lock, record_lock, recorded_sources
-from harness_tools.lock.domain import build_lock
+from harness_tools.lock.domain import _catalog_drift, collect_sources
+from harness_tools.lock.errors import CatalogDriftError
 from harness_tools.lock.operations import read_lock
 from harness_tools.project import Checkout
 
@@ -18,6 +20,8 @@ _SHARED_SPEC = ProjectPath("specs/reused.md")
 _CATALOG_SPEC = ProjectPath("vendor/catalog/specs/reused.md")
 _CONFIG = ProjectPath(".harness/config.toml")
 _LOCK = ".harness/version.lock"
+_PRESET = ProjectPath("team/editor.toml")
+_CATALOG_PRESET = ProjectPath("vendor/catalog/workers/editor.toml")
 
 
 @pytest.fixture(name="checkout")
@@ -57,6 +61,83 @@ def _deleted_source(checkout: Checkout) -> Path:
     return source
 
 
+def _add_shared_preset(checkout: Checkout) -> None:
+    project = checkout.project_root
+    config = project / _CONFIG
+    config.write_text(
+        config.read_text(encoding="utf-8") + '[workers]\nroot = "team"\nshared = ["editor.toml"]\n'
+        '[[workers.role]]\nimport = "team/editor.toml"\n',
+        encoding="utf-8",
+    )
+    for path in (project / _PRESET, project / _CATALOG_PRESET):
+        path.parent.mkdir(parents=True)
+        path.write_text('name = "editor"\ndescription = "Editor"\nfragments = []\n', encoding="utf-8")
+
+
+@pytest.fixture(name="invalid_preset")
+def _invalid_preset(checkout: Checkout) -> Checkout:
+    _add_shared_preset(checkout)
+    record_lock(checkout)
+    (checkout.project_root / _PRESET).write_text("name = [\n", encoding="utf-8")
+    return checkout
+
+
+@pytest.fixture(name="mixed_changes")
+def _mixed_changes(checkout: Checkout) -> Checkout:
+    _add_shared_preset(checkout)
+    project = checkout.project_root
+    (project / "specs/old.md").write_bytes(b"Old")
+    record_lock(checkout)
+    (project / _PRESET).unlink()
+    (project / _SHARED_SPEC).write_bytes(b"Local edit")
+    (project / "specs/old.md").rename(project / "specs/new.md")
+    return checkout
+
+
+def _assert_invalid_preset_diagnostic(error: CatalogDriftError) -> None:
+    diagnostic = str(error)
+    assert _PRESET in diagnostic.split()
+    assert _CATALOG_PRESET in diagnostic.split()
+    assert "Could not load" in diagnostic
+    assert "preset" in diagnostic
+    assert "Invalid value" in diagnostic
+
+
+class TestCatalogDrift:
+    """Verify diagnostics for each state of a selected pair."""
+
+    def test_equal_hashes(self, checkout: Checkout) -> None:
+        """Accept a complete pair when both digests match."""
+        pair = CatalogFileMapping(checkout.project_root / _CATALOG_SPEC, checkout.project_root / _SHARED_SPEC)
+        digest = Sha256Digest(hashlib.sha256(b"Shared").hexdigest())
+
+        assert _catalog_drift(checkout, (pair,), {_CATALOG_SPEC: digest, _SHARED_SPEC: digest}) is None
+
+    @pytest.mark.parametrize(
+        ("present", "diagnostic"),
+        [
+            ((), "Missing both"),
+            ((_CATALOG_SPEC,), "Missing installed"),
+            ((_SHARED_SPEC,), "Missing catalog"),
+            ((_SHARED_SPEC, _CATALOG_SPEC), "differs"),
+        ],
+    )
+    def test_identifies_both_paths(
+        self, checkout: Checkout, present: tuple[ProjectPath, ...], diagnostic: str
+    ) -> None:
+        """Report the affected pair and the reason it cannot form a baseline."""
+        pair = CatalogFileMapping(checkout.project_root / _CATALOG_SPEC, checkout.project_root / _SHARED_SPEC)
+        hashes = {path: Sha256Digest(hashlib.sha256(path.encode()).hexdigest()) for path in present}
+
+        drift = _catalog_drift(checkout, (pair,), hashes)
+
+        assert drift is not None
+        rendered = str(drift)
+        assert diagnostic in rendered
+        assert _SHARED_SPEC in rendered.split()
+        assert _CATALOG_SPEC in rendered.split()
+
+
 class TestRecordedSources:
     """Verify which recorded paths are available for synchronization."""
 
@@ -75,7 +156,7 @@ class TestRecordedSources:
         assert recorded[checkout.project_root / _SHARED_SPEC] == digest
 
 
-class TestBuildLock:
+class TestCollectSources:
     """Verify which paths and contents the lock covers."""
 
     def test_includes_only_agent_task_sources(self, checkout: Checkout, tmp_path: Path) -> None:
@@ -91,20 +172,51 @@ class TestBuildLock:
         payload = shlex.quote(json.dumps(tasks))
         (tmp_path / "mise").write_text(f"#!/bin/sh\nprintf '%s\\n' {payload}\n", encoding="utf-8")
 
-        lock = build_lock(checkout)
+        inventory = collect_sources(checkout, {})
 
-        assert ProjectPath("check.toml") in lock.files
-        assert ProjectPath("load.toml") in lock.files
-        assert ProjectPath("ci.toml") not in lock.files
-        assert ProjectPath("plain.toml") not in lock.files
+        assert ProjectPath("check.toml") in inventory.files
+        assert ProjectPath("load.toml") in inventory.files
+        assert ProjectPath("ci.toml") not in inventory.files
+        assert ProjectPath("plain.toml") not in inventory.files
 
     def test_hashes_catalog_source_and_installed_copy(self, checkout: Checkout) -> None:
         """Track both sides of each installed file."""
-        lock = build_lock(checkout)
+        inventory = collect_sources(checkout, {})
         expected = Sha256Digest(hashlib.sha256(b"Shared content\n").hexdigest())
 
-        assert lock.files[_CATALOG_SPEC] == expected
-        assert lock.files[_SHARED_SPEC] == expected
+        assert inventory.files[_CATALOG_SPEC] == expected
+        assert inventory.files[_SHARED_SPEC] == expected
+        assert inventory.catalog_drift is None
+
+    @pytest.mark.parametrize("root", ["instructions", "alias"])
+    def test_missing_selected_fragment_still_referenced_by_generator(self, checkout: Checkout, root: str) -> None:
+        """Report a missing fragment without trying to hash it again as an AGENTS.md input."""
+        (checkout.project_root / "instructions").mkdir()
+        (checkout.project_root / "alias").symlink_to("instructions", target_is_directory=True)
+        (checkout.project_root / _CONFIG).write_text(
+            f'[agents_md]\nroot = "{root}"\nshared = ["intro.md"]\nfragments = ["{root}/intro.md"]\n',
+            encoding="utf-8",
+        )
+        source = checkout.harness_root / "catalog/agents.md.d/intro.md"
+        source.parent.mkdir(parents=True)
+        source.write_bytes(b"Intro")
+
+        inventory = collect_sources(checkout, {})
+
+        assert inventory.catalog_drift is not None
+        assert "instructions/intro.md" in inventory.catalog_drift
+        assert ProjectPath("instructions/intro.md") not in inventory.files
+        assert ProjectPath("alias/intro.md") not in inventory.files
+        assert ProjectPath("vendor/catalog/agents.md.d/intro.md") in inventory.files
+
+    def test_preserves_preset_error_when_copies_match(self, checkout: Checkout) -> None:
+        """A parsing failure alone does not imply a difference between the two files."""
+        _add_shared_preset(checkout)
+        for path in (_PRESET, _CATALOG_PRESET):
+            (checkout.project_root / path).write_text("name = [\n", encoding="utf-8")
+
+        with pytest.raises(ValueError, match="Could not load .*preset"):
+            collect_sources(checkout, {})
 
     def test_keeps_checkout_relative_reference_for_external_file(self, checkout: Checkout) -> None:
         """Hash a worker input that lives next to the target checkout."""
@@ -113,10 +225,10 @@ class TestBuildLock:
         outside.write_text("External instructions\n", encoding="utf-8")
         _add_worker(project, "../outside.md")
 
-        lock = build_lock(checkout)
+        inventory = collect_sources(checkout, {})
 
         expected = Sha256Digest(hashlib.sha256(outside.read_bytes()).hexdigest())
-        assert lock.files[ProjectPath("../outside.md")] == expected
+        assert inventory.files[ProjectPath("../outside.md")] == expected
 
     def test_resolves_parent_component_after_directory_symlink(self, checkout: Checkout) -> None:
         """Hash the filesystem target reached through the symlink."""
@@ -128,24 +240,69 @@ class TestBuildLock:
         (project / "linked").symlink_to("real/deeper", target_is_directory=True)
         _add_worker(project, "linked/../instructions.md")
 
-        lock = build_lock(checkout)
+        inventory = collect_sources(checkout, {})
 
         expected = Sha256Digest(hashlib.sha256(target.read_bytes()).hexdigest())
-        assert lock.files[ProjectPath("real/instructions.md")] == expected
-        assert ProjectPath("instructions.md") not in lock.files
+        assert inventory.files[ProjectPath("real/instructions.md")] == expected
+        assert ProjectPath("instructions.md") not in inventory.files
 
 
 class TestCheckLock:
     """Verify how the lock comparison describes the checkout."""
 
-    def test_rejects_missing_catalog_file_in_selected_directory(
+    def test_reports_both_paths_and_preset_parse_failure(self, invalid_preset: Checkout) -> None:
+        """Preserve the drift diagnostic when the edited preset is invalid TOML."""
+        lock_path = invalid_preset.project_root / _LOCK
+        previous = lock_path.read_bytes()
+
+        with pytest.raises(CatalogDriftError) as error:
+            check_lock(invalid_preset)
+
+        _assert_invalid_preset_diagnostic(error.value)
+        assert lock_path.read_bytes() == previous
+
+    def test_reports_missing_catalog_file_in_selected_directory(
         self, checkout: Checkout, deleted_source: Path
     ) -> None:
-        """Reject a missing file even after it disappears from the current catalog listing."""
-        with pytest.raises((OSError, ValueError), match=r"guide\.md"):
-            check_lock(checkout)
+        """Report a deleted source even after it disappears from the current catalog listing."""
+        comparison = check_lock(checkout)
 
+        assert comparison.catalog_drift is not None
+        assert "vendor/catalog/skills/session/guide.md" in comparison.catalog_drift
+        assert ".agents/skills/session/guide.md" in comparison.catalog_drift
+        assert comparison.removed == (ProjectPath("vendor/catalog/skills/session/guide.md"),)
         assert not deleted_source.exists()
+
+    def test_reports_pair_and_inventory_changes_together(self, mixed_changes: Checkout) -> None:
+        """One missing preset must not mask a changed copy or other inventory changes."""
+        comparison = check_lock(mixed_changes)
+
+        assert comparison.catalog_drift is not None
+        for path in (_SHARED_SPEC, _CATALOG_SPEC, _PRESET, _CATALOG_PRESET):
+            assert path in comparison.catalog_drift.split()
+        assert comparison.added == (ProjectPath("specs/new.md"),)
+        assert comparison.removed == (ProjectPath("specs/old.md"), _PRESET)
+        assert comparison.changed == (_SHARED_SPEC,)
+
+    @pytest.mark.parametrize(
+        ("direction", "edited"),
+        [(CopyDirection.INSTALL, _CATALOG_SPEC), (CopyDirection.RETURN, _SHARED_SPEC)],
+    )
+    def test_synchronization_keeps_the_recorded_baseline(
+        self, checkout: Checkout, direction: CopyDirection, edited: ProjectPath
+    ) -> None:
+        """Synchronized edits still change the recorded inventory until explicitly recorded."""
+        record_lock(checkout)
+        lock_path = checkout.project_root / _LOCK
+        previous = lock_path.read_bytes()
+        (checkout.project_root / edited).write_bytes(b"Updated")
+
+        sync_catalog(checkout, direction, (AssetKind.SPECS,), recorded_sources(checkout))
+
+        comparison = check_lock(checkout)
+        assert comparison.catalog_drift is None
+        assert comparison.changed == (_SHARED_SPEC, _CATALOG_SPEC)
+        assert lock_path.read_bytes() == previous
 
     def test_matches_recorded_sources(self, checkout: Checkout) -> None:
         """Report an empty difference against the current lock."""
@@ -154,6 +311,7 @@ class TestCheckLock:
         comparison = check_lock(checkout)
 
         assert comparison.source_count == count
+        assert comparison.catalog_drift is None
         assert not comparison.added
         assert not comparison.removed
         assert not comparison.changed
@@ -206,12 +364,62 @@ class TestCheckLock:
 class TestRecordLock:
     """Verify repeatability and protection against catalog drift."""
 
+    def test_rejects_an_invalid_edited_preset(self, invalid_preset: Checkout) -> None:
+        """Keep the original lock and identify both paths and the failed preset load."""
+        lock_path = invalid_preset.project_root / _LOCK
+        previous = lock_path.read_bytes()
+
+        with pytest.raises(CatalogDriftError) as error:
+            record_lock(invalid_preset)
+
+        _assert_invalid_preset_diagnostic(error.value)
+        assert lock_path.read_bytes() == previous
+
+    def test_refuses_initial_lock_when_both_selected_paths_are_missing(self, checkout: Checkout) -> None:
+        """Do not establish an incomplete baseline on first use."""
+        project = checkout.project_root
+        (project / _SHARED_SPEC).unlink()
+        (project / _CATALOG_SPEC).unlink()
+
+        with pytest.raises(CatalogDriftError, match="Missing both"):
+            record_lock(checkout)
+
+        assert not (project / _LOCK).exists()
+
+    def test_retires_deselected_pair_and_keeps_index_input(self, checkout: Checkout) -> None:
+        """The local specification remains indexed after its catalog selection is removed."""
+        record_lock(checkout)
+        project = checkout.project_root
+        (project / _CONFIG).write_text("[agents_md]\nfragments = []\n", encoding="utf-8")
+
+        record_lock(checkout)
+
+        recorded = read_lock(project / _LOCK)
+        assert _CATALOG_SPEC not in recorded.files
+        assert _SHARED_SPEC in recorded.files
+        (project / _SHARED_SPEC).write_bytes(b"Project only")
+        comparison = check_lock(checkout)
+        assert comparison.catalog_drift is None
+        assert comparison.changed == (_SHARED_SPEC,)
+
+    def test_rejects_multiple_invalid_pairs_without_replacing_lock(self, mixed_changes: Checkout) -> None:
+        """Report a missing preset and an edited copy together before writing anything."""
+        lock_path = mixed_changes.project_root / _LOCK
+        previous = lock_path.read_bytes()
+
+        with pytest.raises(CatalogDriftError) as error:
+            record_lock(mixed_changes)
+
+        for path in (_SHARED_SPEC, _CATALOG_SPEC, _PRESET, _CATALOG_PRESET):
+            assert path in str(error.value).split()
+        assert lock_path.read_bytes() == previous
+
     def test_retains_lock_after_shared_file_disappears(self, checkout: Checkout, deleted_source: Path) -> None:
         """Protect the lock from dropping a pair whose installed file remains selected."""
         lock_path = checkout.project_root / _LOCK
         original_lock = lock_path.read_bytes()
 
-        with pytest.raises((OSError, ValueError), match=r"guide\.md"):
+        with pytest.raises(CatalogDriftError, match=r"guide\.md"):
             record_lock(checkout)
 
         assert not deleted_source.exists()
@@ -233,7 +441,7 @@ class TestRecordLock:
         original_lock = lock_path.read_bytes()
         (checkout.project_root / _SHARED_SPEC).write_text("Local edit\n", encoding="utf-8")
 
-        with pytest.raises(ValueError, match=r"specs/reused\.md differs from vendor/catalog/specs/reused\.md"):
+        with pytest.raises(CatalogDriftError, match=r"specs/reused\.md differs from vendor/catalog/specs/reused\.md"):
             record_lock(checkout)
 
         assert lock_path.read_bytes() == original_lock

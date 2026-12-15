@@ -1,5 +1,7 @@
 """Generate Codex configuration and roles from harness settings."""
 
+from collections.abc import Collection
+from dataclasses import replace
 from pathlib import Path
 
 from harness_tools.catalog import AssetKind, validate_installed_inputs
@@ -42,13 +44,25 @@ def generate_roles(checkout: Checkout) -> int:
     return len(rendered)
 
 
-def input_paths(checkout: Checkout, config: HarnessConfig) -> tuple[Path, ...]:
-    """Collect config files, imported presets, and role instructions for locking."""
+def input_paths(checkout: Checkout, config: HarnessConfig, missing: Collection[Path] = ()) -> tuple[Path, ...]:
+    """Collect Codex inputs without opening copies the lock already identified as missing."""
     defaults, overrides = config_sources(checkout)
     sources = [defaults]
     if overrides is not None:
         sources.append(overrides)
 
-    role_sources = _role_input_paths(load_worker_roles(checkout.project_root, config.workers))
-    sources.extend(role_source_path(checkout.project_root, path) for path in sorted(role_sources))
+    root = checkout.project_root
+    workers = config.workers
+    if missing:
+        entries = tuple(
+            entry
+            for entry in workers.roles
+            if not isinstance(entry, ImportedWorkerRoleConfig) or (root / entry.preset).resolve() not in missing
+        )
+        workers = replace(workers, roles=entries)
+
+    role_sources = _role_input_paths(load_worker_roles(root, workers))
+    sources.extend(
+        role_source_path(root, path) for path in sorted(role_sources) if not missing or path.resolve() not in missing
+    )
     return tuple(sources)

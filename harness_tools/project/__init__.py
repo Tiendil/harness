@@ -16,10 +16,11 @@ from harness_tools.project.entities import (
     WorkersConfig,
     WorkflowsConfig,
 )
-from harness_tools.project.settings import CONFIG_PATH, discover_checkout, read_config, read_worker_preset
+from harness_tools.project.settings import CONFIG_PATH, LOCK_PATH, discover_checkout, read_config, read_worker_preset
 
 __all__ = [
     "CONFIG_PATH",
+    "LOCK_PATH",
     "AgentsMdConfig",
     "CatalogPath",
     "Checkout",

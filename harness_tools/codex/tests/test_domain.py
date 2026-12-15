@@ -299,6 +299,44 @@ class TestGenerateRoles:
 class TestInputPaths:
     """Verify the Codex sources included in a lock."""
 
+    def test_skips_only_known_missing_inputs(self, checkout: Checkout) -> None:
+        """Retain available roles and their inputs when another selected preset is missing."""
+        project = checkout.project_root
+        preset = project / "presets/editor.toml"
+        preset.parent.mkdir()
+        preset.write_text(
+            'name = "editor"\ndescription = { file = "../description.md" }\n'
+            'fragments = ["../missing.md", "../available.md"]\n',
+            encoding="utf-8",
+        )
+        (project / "available.md").write_bytes(b"Available")
+        config = HarnessConfig(
+            agents_md=AgentsMdConfig(fragments=()),
+            workers=WorkersConfig(
+                roles=(
+                    ImportedWorkerRoleConfig(preset=Path("presets/missing.toml")),
+                    ImportedWorkerRoleConfig(preset=Path("presets/editor.toml")),
+                ),
+            ),
+        )
+        missing = {project / "presets/missing.toml", project / "description.md", project / "missing.md"}
+
+        assert set(input_paths(checkout, config, missing)) == {
+            checkout.harness_root / _CATALOG_CONFIG,
+            preset,
+            project / "available.md",
+        }
+
+    def test_missing_local_preset_still_fails(self, checkout: Checkout) -> None:
+        """Keep validation strict for missing paths outside the reported catalog pairs."""
+        config = HarnessConfig(
+            agents_md=AgentsMdConfig(fragments=()),
+            workers=WorkersConfig(roles=(ImportedWorkerRoleConfig(preset=Path("local.toml")),)),
+        )
+
+        with pytest.raises(ValueError, match=r"local\.toml"):
+            input_paths(checkout, config, {checkout.project_root / "shared.toml"})
+
     def test_includes_preset_and_effective_inputs(self, checkout: Checkout) -> None:
         """Use an overridden fragment list instead of the preset's list."""
         project = checkout.project_root

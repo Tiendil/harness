@@ -2,6 +2,7 @@
 
 import os
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -9,8 +10,31 @@ import pytest
 from harness_tools.cli.cli import _report_lock, main
 from harness_tools.core import HarnessError
 from harness_tools.domain import ProjectPath
-from harness_tools.lock import LockComparison, record_lock
+from harness_tools.lock import LOCK_PATH, LockComparison, check_lock, record_lock
 from harness_tools.project import Checkout
+
+
+@pytest.fixture(name="recorded_checkout")
+def _recorded_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Checkout:
+    project = tmp_path / "project"
+    checkout = _discover_checkout(project)
+    harness = checkout.harness_root
+    config = '[agents_md]\nfragments = []\n[specifications]\nspecs = ["shared"]\n'
+    for path, content in (
+        (project / ".harness/config.toml", config),
+        (harness / ".harness/AGENTS.md.tera", "Template"),
+        (harness / "catalog/codex/config.toml", ""),
+        (harness / "catalog/specs/shared/file.md", "Shared"),
+        (project / "specs/shared/file.md", "Shared"),
+        (tmp_path / "mise", "#!/bin/sh\nprintf '%s\\n' '[]'\n"),
+    ):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    (tmp_path / "mise").chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+    monkeypatch.setattr("harness_tools.cli.cli.discover_checkout", _discover_checkout)
+    record_lock(checkout)
+    return checkout
 
 
 class TestMain:
@@ -123,31 +147,85 @@ class TestMain:
         assert "shared.md" in captured.err
         assert not (tmp_path / ".harness/version.lock").exists()
 
+    @pytest.mark.parametrize("action", ["check", "record"])
+    def test_lock_reports_pair_drift_without_advancing_the_baseline(
+        self,
+        recorded_checkout: Checkout,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        action: str,
+    ) -> None:
+        """Report both sides of the pair and separate inventory changes on check."""
+        project = recorded_checkout.project_root
+        lock_path = project / LOCK_PATH
+        previous = lock_path.read_bytes()
+        (project / "specs/shared/file.md").write_bytes(b"Local edit")
+        (project / "specs/new.md").write_bytes(b"Added")
+        monkeypatch.setattr(sys, "argv", ["harness_tools", "--project-root", str(project), "lock", action])
+
+        assert main() == 1
+        captured = capsys.readouterr()
+        assert not captured.out
+        assert "specs/shared/file.md differs from vendor/catalog/specs/shared/file.md" in captured.err
+        assert "harness:initialize" not in captured.err
+        if action == "check":
+            assert "Changed: specs/shared/file.md" in captured.err
+            assert "Added: specs/new.md" in captured.err
+        assert lock_path.read_bytes() == previous
+
+    @pytest.mark.parametrize("action", ["check", "record"])
+    def test_lock_reports_pair_drift_and_missing_local_fragment(
+        self,
+        recorded_checkout: Checkout,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        action: str,
+    ) -> None:
+        """Preserve both diagnostics when a missing project input prevents hashing."""
+        project = recorded_checkout.project_root
+        fragment = project / ".harness/agents.md.d/project.md"
+        fragment.parent.mkdir()
+        fragment.write_bytes(b"Project instructions")
+        (project / ".harness/config.toml").write_text(
+            '[agents_md]\nfragments = [".harness/agents.md.d/project.md"]\n[specifications]\nspecs = ["shared"]\n',
+            encoding="utf-8",
+        )
+        record_lock(recorded_checkout)
+        previous = (project / LOCK_PATH).read_bytes()
+        fragment.unlink()
+        (project / "specs/shared/file.md").write_bytes(b"Local edit")
+        monkeypatch.setattr(sys, "argv", ["harness_tools", "--project-root", str(project), "lock", action])
+
+        assert main() == 1
+        captured = capsys.readouterr()
+        assert not captured.out
+        assert "specs/shared/file.md differs from vendor/catalog/specs/shared/file.md" in captured.err
+        assert "No such file or directory" in captured.err
+        assert str(fragment) in captured.err
+        assert (project / LOCK_PATH).read_bytes() == previous
+
+    def test_generation_leaves_the_recorded_lock_untouched(
+        self, recorded_checkout: Checkout, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Allow generation after a local edit without accepting it as a new baseline."""
+        project = recorded_checkout.project_root
+        lock_path = project / LOCK_PATH
+        previous = lock_path.read_bytes()
+        (project / "specs/shared/file.md").write_bytes(b"Local edit")
+        monkeypatch.setattr(sys, "argv", ["harness_tools", "--project-root", str(project), "generate", "codex-config"])
+
+        assert main() == 0
+        assert (project / ".codex/config.toml").is_file()
+        assert lock_path.read_bytes() == previous
+
     def test_return_recognizes_deleted_catalog_file(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+        self, recorded_checkout: Checkout, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """Report a deletion instead of silently publishing the installed file again."""
-        project = tmp_path / "project"
-        checkout = _discover_checkout(project)
-        harness = checkout.harness_root
-        source = harness / "catalog/specs/shared/file.md"
+        project = recorded_checkout.project_root
+        source = recorded_checkout.harness_root / "catalog/specs/shared/file.md"
         installed = project / "specs/shared/file.md"
-        config = '[agents_md]\nfragments = []\n[specifications]\nspecs = ["shared"]\n'
-        for path, content in (
-            (project / ".harness/config.toml", config),
-            (harness / ".harness/AGENTS.md.tera", "Template"),
-            (harness / "catalog/codex/config.toml", ""),
-            (source, "Shared"),
-            (installed, "Shared"),
-            (tmp_path / "mise", "#!/bin/sh\nprintf '%s\\n' '[]'\n"),
-        ):
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content, encoding="utf-8")
-        (tmp_path / "mise").chmod(0o755)
-        monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
-        record_lock(checkout)
         source.unlink()
-        monkeypatch.setattr("harness_tools.cli.cli.discover_checkout", _discover_checkout)
         monkeypatch.setattr(sys, "argv", ["harness_tools", "--project-root", str(project), "sync", "return"])
 
         assert main() == 1
@@ -162,6 +240,17 @@ def _discover_checkout(project_root: Path) -> Checkout:
 
 class TestReportLock:
     """Verify the status and diagnostics at the lock CLI boundary."""
+
+    def test_pair_drift_alone_fails(self, recorded_checkout: Checkout, capsys: pytest.CaptureFixture[str]) -> None:
+        """A pair diagnostic alone prevents the matching-lock success message."""
+        (recorded_checkout.project_root / "specs/shared/file.md").write_bytes(b"Edited")
+        comparison = replace(check_lock(recorded_checkout), changed=())
+
+        assert _report_lock(comparison) == 1
+        captured = capsys.readouterr()
+        assert not captured.out
+        assert "shared/file.md" in captured.err
+        assert "harness:initialize" not in captured.err
 
     def test_matching_lock(self, capsys: pytest.CaptureFixture[str]) -> None:
         """Report the number of sources and return success."""
@@ -187,3 +276,4 @@ class TestReportLock:
         assert "Added: new\n" in captured.err
         assert "Removed: old\n" in captured.err
         assert "Changed: edited\n" in captured.err
+        assert "harness:initialize" not in captured.err

@@ -28,6 +28,7 @@ from harness_tools.project.entities import (
 )
 
 CONFIG_PATH = Path(".harness/config.toml")
+LOCK_PATH = Path(".harness/version.lock")
 
 
 def discover_checkout(project_root: Path) -> Checkout:

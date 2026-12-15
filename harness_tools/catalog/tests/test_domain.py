@@ -176,6 +176,21 @@ class TestInstalledDirectory:
 class TestFilePairs:
     """Verify expansion and deduplication across selections."""
 
+    @pytest.mark.parametrize("destination", ["version.lock", "alias/version.lock", "version.lock/file"])
+    def test_rejects_mappings_at_the_lock_path(self, checkout: Checkout, destination: str) -> None:
+        """Block a target that would replace the lock or turn it into a directory."""
+        root = checkout.project_root / ".harness"
+        (root / "alias").symlink_to(root, target_is_directory=True)
+        config = HarnessConfig(
+            agents_md=AgentsMdConfig(fragments=()),
+            specifications=SpecificationsConfig(root=Path(".harness"), specs=(CatalogPath(destination),)),
+        )
+
+        with pytest.raises(InvalidCatalogMappingError, match=r"version\.lock"):
+            file_pairs(checkout, config, {})
+
+        assert not (root / "version.lock").exists()
+
     def test_limits_mapping_to_requested_collections(self, checkout: Checkout) -> None:
         """Leave other shared selections outside a scoped synchronization."""
         config = HarnessConfig(

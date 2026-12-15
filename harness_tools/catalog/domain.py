@@ -8,7 +8,7 @@ from harness_tools.catalog.entities import AssetKind, CatalogCollectionMapping, 
 from harness_tools.catalog.errors import InvalidCatalogMappingError, MissingInstalledFileError
 from harness_tools.catalog.operations import copy_pair, is_paired, selection_files
 from harness_tools.domain import Sha256Digest
-from harness_tools.project import CatalogPath, Checkout, HarnessConfig, read_config
+from harness_tools.project import LOCK_PATH, CatalogPath, Checkout, HarnessConfig, read_config
 
 
 def _configured_selection(config: HarnessConfig, kind: AssetKind) -> tuple[tuple[CatalogPath, ...], Path]:
@@ -120,6 +120,10 @@ def file_pairs(
     # Even a single-collection install must respect the other collections' destinations.
     catalog = checkout.harness_root / "catalog"
     _validate_mappings(catalog, pairs)
+    lock = (checkout.project_root / LOCK_PATH).resolve()
+    for pair in pairs:
+        if pair.installed.resolve().is_relative_to(lock) or pair.source.resolve() == lock:
+            raise InvalidCatalogMappingError(f"Cannot synchronize {pair.source} and {pair.installed} at {LOCK_PATH}")
     roots = tuple(catalog / kind for kind in kinds)
     return tuple(pair for pair in pairs if any(pair.source.is_relative_to(root) for root in roots))
 

@@ -727,7 +727,7 @@ Each Python source file MUST have one of the following roles.
 ## Permitted module and role pairs
 
 Every declared module MAY contain files with the Public, Private, and Tests roles.
-The `catalog`, `core`, and `mise` modules MAY also use the Errors role.
+The `catalog`, `core`, `lock`, and `mise` modules MAY also use the Errors role.
 
 The following subpackages of `harness_tools` MAY also contain files with the listed roles.
 

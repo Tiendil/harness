@@ -123,7 +123,11 @@ def _sync(checkout: Checkout, direction: CopyDirection, asset: AssetKind | None)
 
 
 def _report_lock(comparison: LockComparison) -> int:
+    if comparison.catalog_drift is not None:
+        sys.stderr.write(f"{comparison.catalog_drift}\n")
     if not (comparison.added or comparison.removed or comparison.changed):
+        if comparison.catalog_drift is not None:
+            return 1
         sys.stdout.write(f"{LOCK_PATH} matches {comparison.source_count} harness sources.\n")
         return 0
 
@@ -133,9 +137,9 @@ def _report_lock(comparison: LockComparison) -> int:
         ("Removed", comparison.removed),
         ("Changed", comparison.changed),
     ):
-        for path in paths:
-            sys.stderr.write(f"  {label}: {path}\n")
-    sys.stderr.write(f"{APPLY_HINT}\n")
+        sys.stderr.writelines(f"  {label}: {path}\n" for path in paths)
+    if comparison.catalog_drift is None:
+        sys.stderr.write(f"{APPLY_HINT}\n")
     return 1
 
 
