@@ -227,6 +227,43 @@ relation = "governs"
 input = { type = "one_of", artifacts = ["@/specs/programming/modules_and_roles.md"] }
 output = { type = "list", artifacts = ["@/specs/harness_tools/modules_and_roles.md"] }
 
+# Shared catalog synchronization governs selection, copying, generation, and source locks.
+[[rules]]
+relation = "governed_by"
+input = { type = "any", items = [
+  { type = "one_of", artifacts = [
+    "@/.harness/AGENTS.md.tera",
+    "@/.harness/config.toml",
+    "@/.harness/mise.toml",
+    "@/.harness/version.lock",
+  ] },
+  { type = "glob", pattern = "@/harness_tools/agents_md/**/*.py" },
+  { type = "glob", pattern = "@/harness_tools/catalog/**/*.py" },
+  { type = "glob", pattern = "@/harness_tools/cli/**/*.py" },
+  { type = "glob", pattern = "@/harness_tools/codex/**/*.py" },
+  { type = "glob", pattern = "@/harness_tools/lock/**/*.py" },
+  { type = "glob", pattern = "@/harness_tools/project/**/*.py" },
+] }
+output = { type = "list", artifacts = ["@/specs/behavior/catalog.md"] }
+
+[[rules]]
+relation = "governs"
+input = { type = "one_of", artifacts = ["@/specs/behavior/catalog.md"] }
+output = { type = "union", items = [
+  { type = "list", artifacts = [
+    "@/.harness/AGENTS.md.tera",
+    "@/.harness/config.toml",
+    "@/.harness/mise.toml",
+    "@/.harness/version.lock",
+  ] },
+  { type = "files", pattern = "@/harness_tools/agents_md/**/*.py" },
+  { type = "files", pattern = "@/harness_tools/catalog/**/*.py" },
+  { type = "files", pattern = "@/harness_tools/cli/**/*.py" },
+  { type = "files", pattern = "@/harness_tools/codex/**/*.py" },
+  { type = "files", pattern = "@/harness_tools/lock/**/*.py" },
+  { type = "files", pattern = "@/harness_tools/project/**/*.py" },
+] }
+
 # The configuration specification governs the schema, its consumers, and configured settings.
 [[rules]]
 relation = "governed_by"

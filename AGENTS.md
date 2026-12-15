@@ -195,6 +195,7 @@ You MUST NOT perform the following operations without explicit instructions to d
 
 This index lists the available specifications and their goals.
 
+- `specs/behavior/catalog.md` — how a project installs shared harness content, edits its copies, and returns changes to the catalog.
 - `specs/behavior/cli.md` — the command-line interface for the shared harness tools.
 - `specs/behavior/configuration.md` — the project configuration accepted by the shared harness tools.
 - `specs/harness_tools/modules_and_roles.md` — the package layout, roles, and dependency rules for the shared harness tools.
@@ -384,7 +385,7 @@ This specification applies to the reusable specifications in `./catalog/specs/` 
 
 The canonical sources of reusable specifications MUST live under `./catalog/specs/`.
 The harness MUST install the shared specifications selected in its `.harness/config.toml` at their corresponding paths under `./specs/`.
-Authors MAY explicitly return edits from an installed copy to its canonical source.
+Installation, editing, and return of these specifications MUST follow the shared catalog synchronization rules in `./specs/behavior/catalog.md`.
 Specifications specific to the harness MUST live under `./specs/`.
 
 ## Specification roots
