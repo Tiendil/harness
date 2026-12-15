@@ -11,7 +11,7 @@ variants = [
 
 [tasks."harness:load"]
 tags = ["agent-ask"]
-description = "Update shared harness"
+description = "Update the shared harness checkout"
 dir = "{{ vars.harness_project_root }}"
 run = '''
 set -eu
@@ -29,22 +29,11 @@ description = "Regenerate AGENTS.md"
 dir = "{{ vars.harness_project_root }}"
 run = "mise run harness:tools -- generate agents-md"
 
-[tasks."harness:skills:install"]
-tags = ["agent"]
-description = "Install shared harness skills"
+[tasks."harness:install"]
+tags = ["agent-ask"]
+description = "Install all configured files or a requested subset from the shared catalog"
 dir = "{{ vars.harness_project_root }}"
-run = "mise run harness:tools -- sync install skills"
-
-[tasks."harness:specs:install"]
-tags = ["agent"]
-description = "Install selected shared harness specifications"
-dir = "{{ vars.harness_project_root }}"
-run = "mise run harness:tools -- sync install specs"
-
-[tasks."harness:workflows:install"]
-description = "Install selected shared harness workflow fragments"
-dir = "{{ vars.harness_project_root }}"
-run = "mise run harness:tools -- sync install workflows"
+run = "mise run harness:tools -- sync install"
 
 [tasks."harness:return"]
 tags = ["agent-ask"]
@@ -95,7 +84,7 @@ run = "mise run harness:tools -- generate codex-config"
 
 [tasks."harness:generate"]
 tags = ["agent"]
-description = "Regenerate harness"
+description = "Regenerate AGENTS.md, Codex configuration and roles from project inputs"
 dir = "{{ vars.harness_project_root }}"
 run = [
   "mise run harness:agents.md:generate",
@@ -105,23 +94,23 @@ run = [
 
 [tasks."harness:lock:check"]
 tags = ["agent"]
-description = "Check for unapplied harness source changes"
+description = "Compare installed copies with the catalog and verify the harness source lock"
 dir = "{{ vars.harness_project_root }}"
 run = "mise run harness:tools -- lock check"
 
 [tasks."harness:lock:record"]
 tags = ["agent-ask"]
-description = "Record applied harness source hashes"
+description = "Record harness source hashes when installed copies match the catalog"
 dir = "{{ vars.harness_project_root }}"
 run = "mise run harness:tools -- lock record"
 
 [tasks."harness:initialize"]
 tags = ["agent-ask"]
-description = "Initialize harness"
+description = "Load the harness, install configured files, regenerate outputs and check the source lock"
 dir = "{{ vars.harness_project_root }}"
 run = [
   "mise run harness:load",
-  "mise run harness:tools -- sync install",
+  "mise run harness:install",
   "mise run harness:generate",
   "mise run harness:lock:check",
 ]

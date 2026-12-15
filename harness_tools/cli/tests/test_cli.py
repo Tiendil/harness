@@ -105,7 +105,7 @@ class TestMain:
         assert main() == 1
         diagnostic = capsys.readouterr().err
         assert str(project / "team/roles/editor.md") in diagnostic
-        assert "sync install workers/roles/editor.md" in diagnostic
+        assert "mise run harness:install -- workers/roles/editor.md" in diagnostic
         assert not (project / ".codex/agents/editor.toml").exists()
 
     def test_returns_only_selected_worker_presets_and_descriptions(
@@ -207,7 +207,7 @@ class TestMain:
         captured = capsys.readouterr()
         assert not captured.out
         assert str(installed) in captured.err
-        assert f"mise run harness:tools -- sync install '{collection}/{filename}'\n" in captured.err
+        assert f"mise run harness:install -- '{collection}/{filename}'\n" in captured.err
         assert not installed.exists()
 
     def test_missing_local_preset_does_not_suggest_installation(
@@ -227,7 +227,7 @@ class TestMain:
         assert main() == 1
         captured = capsys.readouterr()
         assert ".harness/workers/local.toml" in captured.err
-        assert "sync install" not in captured.err
+        assert "harness:install" not in captured.err
 
     def test_generation_reports_harness_error(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]

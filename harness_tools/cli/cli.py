@@ -111,7 +111,7 @@ def _generate(checkout: Checkout, target: _GenerationTarget) -> int:
             f"{error}.\n"
             "Restore a deleted copy from project history.\n"
             "For a first installation, run\n"
-            f"  mise run harness:tools -- sync install {shlex.quote(str(error.catalog_path))}\n"
+            f"  mise run harness:install -- {shlex.quote(str(error.catalog_path))}\n"
         )
         return 1
     except (HarnessError, OSError, ValueError) as error:

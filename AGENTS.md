@@ -250,19 +250,18 @@ Both lists include tasks defined in this repository and its vendored files.
 #### Tasks tagged `agent`
 
 - `mise run harness:agents.md:generate` — Regenerate AGENTS.md
-- `mise run harness:generate` — Regenerate harness
-- `mise run harness:lock:check` — Check for unapplied harness source changes
-- `mise run harness:skills:install` — Install shared harness skills
-- `mise run harness:specs:install` — Install selected shared harness specifications
+- `mise run harness:generate` — Regenerate AGENTS.md, Codex configuration and roles from project inputs
+- `mise run harness:lock:check` — Compare installed copies with the catalog and verify the harness source lock
 - `mise run harness:tools:build` — Build the harness tools development container image
 - `mise run harness:tools:run` — Run a command in the harness tools development container
 - `mise run test:harness-tools` — Run harness tools tests
 
 #### Tasks tagged `agent-ask`
 
-- `mise run harness:initialize` — Initialize harness
-- `mise run harness:load` — Update shared harness
-- `mise run harness:lock:record` — Record applied harness source hashes
+- `mise run harness:initialize` — Load the harness, install configured files, regenerate outputs and check the source lock
+- `mise run harness:install` — Install all configured files or a requested subset from the shared catalog
+- `mise run harness:load` — Update the shared harness checkout
+- `mise run harness:lock:record` — Record harness source hashes when installed copies match the catalog
 - `mise run harness:return` — Copy project edits back to the shared catalog for all configured files or a requested subset
 
 ### `donna`
