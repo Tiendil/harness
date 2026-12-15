@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from harness_tools.core import HarnessError
 from harness_tools.project import (
     AgentsMdConfig,
     CatalogPath,
@@ -22,7 +23,14 @@ from harness_tools.project import (
     read_config,
     read_worker_preset,
 )
-from harness_tools.project.settings import _agents_md, _skills, _specifications, _workers, _workflows
+from harness_tools.project.settings import (
+    _agents_md,
+    _skills,
+    _specifications,
+    _validate_shared_files,
+    _workers,
+    _workflows,
+)
 
 _AGENTS_CONFIG = "[agents_md]\nfragments = []\n"
 _FULL_CONFIGURATION = """
@@ -50,7 +58,7 @@ enabled_mcp_servers = ["browser"]
 
 [workers]
 root = "team"
-shared = ["roles", "presets/worker.toml"]
+shared = ["roles/editor.md", "presets/worker.toml"]
 
 [[workers.role]]
 name = "editor"
@@ -129,6 +137,21 @@ class TestReadConfig:
 
         assert read_config(checkout) == HarnessConfig(agents_md=AgentsMdConfig(fragments=()))
 
+    @pytest.mark.parametrize("section", ["agents_md", "workers"])
+    @pytest.mark.parametrize("directory", ["nested/", "nested/."])
+    def test_rejects_directory_syntax_before_the_directory_exists(
+        self, tmp_path: Path, section: str, directory: str
+    ) -> None:
+        """A directory suffix cannot designate a new shared file."""
+        header = _AGENTS_CONFIG if section == "agents_md" else _AGENTS_CONFIG + "[workers]\n"
+        checkout = _checkout_with_config(tmp_path, header + f'shared = ["{directory}"]\n')
+
+        with pytest.raises(HarnessError) as error:
+            read_config(checkout)
+
+        assert f"{section}.shared" in str(error.value)
+        assert directory in str(error.value)
+
     def test_loads_all_configured_sections(self, tmp_path: Path) -> None:
         """Parse the complete configuration into typed values."""
         checkout = _checkout_with_config(tmp_path, _FULL_CONFIGURATION)
@@ -149,7 +172,7 @@ class TestReadConfig:
             codex=CodexConfig(enabled_mcp_servers=("browser",)),
             workers=WorkersConfig(
                 root=Path("team"),
-                shared=(CatalogPath("roles"), CatalogPath("presets/worker.toml")),
+                shared=(CatalogPath("roles/editor.md"), CatalogPath("presets/worker.toml")),
                 roles=(
                     InlineWorkerRoleConfig(
                         name=WorkerRoleName("editor"),
@@ -246,6 +269,41 @@ class TestReadConfig:
             read_config(checkout)
 
 
+class TestValidateSharedFiles:
+    """Verify file selections at both ends of a mapping."""
+
+    @pytest.mark.parametrize(("section", "collection"), [("agents_md", "agents.md.d"), ("workers", "workers")])
+    @pytest.mark.parametrize("side", ["catalog", "installed", "custom"])
+    def test_rejects_a_directory(self, tmp_path: Path, section: str, collection: str, side: str) -> None:
+        """An existing directory cannot be selected as one shared file."""
+        header = _AGENTS_CONFIG if section == "agents_md" else _AGENTS_CONFIG + "[workers]\n"
+        root = Path("custom") if side == "custom" else Path(".harness") / collection
+        if side == "custom":
+            header += 'root = "missing/../custom"\n'
+        checkout = _checkout_with_config(tmp_path, header + 'shared = ["nested/group"]\n')
+        config = read_config(checkout)
+        base = checkout.harness_root / "catalog" / collection if side == "catalog" else checkout.project_root / root
+        (base / "nested/group").mkdir(parents=True)
+
+        with pytest.raises(HarnessError) as error:
+            _validate_shared_files(checkout, config)
+
+        assert f"{section}.shared" in str(error.value)
+        assert "nested/group" in str(error.value)
+
+    def test_accepts_new_extensionless_files_and_skill_directories(self, tmp_path: Path) -> None:
+        """Leave filenames unrestricted and allow an entire skill to be selected."""
+        checkout = _checkout_with_config(tmp_path, _AGENTS_CONFIG)
+        (checkout.harness_root / "catalog/skills/session").mkdir(parents=True)
+        config = HarnessConfig(
+            agents_md=AgentsMdConfig(fragments=(), shared=(CatalogPath("notes"),)),
+            workers=WorkersConfig(shared=(CatalogPath("roles/editor"),)),
+            skills=SkillsConfig(shared=(CatalogPath("session"),)),
+        )
+
+        _validate_shared_files(checkout, config)
+
+
 class TestSpecifications:  # pylint: disable=too-few-public-methods
     """Verify which section selects specifications."""
 
@@ -299,8 +357,8 @@ class TestWorkers:  # pylint: disable=too-few-public-methods
 
     def test_shared_files_do_not_require_roles(self, tmp_path: Path) -> None:
         """Select worker resources independently of the active role definitions."""
-        assert _workers({"workers": {"shared": ["descriptions"]}}, tmp_path) == WorkersConfig(
-            shared=(CatalogPath("descriptions"),),
+        assert _workers({"workers": {"shared": ["descriptions/editor.md"]}}, tmp_path) == WorkersConfig(
+            shared=(CatalogPath("descriptions/editor.md"),),
         )
 
 

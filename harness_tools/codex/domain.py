@@ -4,10 +4,11 @@ from collections.abc import Collection
 from dataclasses import replace
 from pathlib import Path
 
-from harness_tools.catalog import AssetKind, validate_installed_inputs
+from harness_tools.catalog import validate_installed_inputs
 from harness_tools.codex.entities import WorkerRole
 from harness_tools.codex.operations import config_sources, render_role, role_source_path, write_config, write_roles
 from harness_tools.codex.settings import load_config, load_worker_roles
+from harness_tools.domain import AssetKind
 from harness_tools.project import Checkout, HarnessConfig, ImportedWorkerRoleConfig, read_config
 
 

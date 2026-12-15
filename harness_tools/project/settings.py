@@ -4,7 +4,8 @@ import re
 from pathlib import Path
 from typing import cast
 
-from harness_tools.core import read_toml
+from harness_tools.core import HarnessError, read_toml
+from harness_tools.domain import AssetKind
 from harness_tools.project.entities import (
     AGENTS_MD_ROOT,
     SKILLS_ROOT,
@@ -111,9 +112,6 @@ def _agents_md(config: dict[str, object], project_root: Path) -> AgentsMdConfig:
         root=_catalog_root(section.get("root", AGENTS_MD_ROOT), "agents_md", project_root),
         shared=_catalog_paths(section.get("shared", []), "agents_md"),
         fragments=_paths(section.get("fragments"), "agents_md.fragments must be an array of fragment paths."),
-        skipped_fragments=_paths(
-            section.get("skipped_fragments", []), "agents_md.skipped_fragments must be an array of fragment paths."
-        ),
         embedded_specs=_paths(
             section.get("embedded_specs", []), "agents_md.embedded_specs must be an array of specification paths."
         ),
@@ -203,19 +201,33 @@ def _repository(config: dict[str, object]) -> RepositoryConfig | None:
     )
 
 
+def _validate_shared_files(checkout: Checkout, config: HarnessConfig) -> None:
+    for field, kind, root, names in (
+        ("agents_md.shared", AssetKind.AGENTS_MD, config.agents_md.root, config.agents_md.shared),
+        ("workers.shared", AssetKind.WORKERS, config.workers.root, config.workers.shared),
+    ):
+        catalog = checkout.harness_root / "catalog" / kind
+        installed = (checkout.project_root / root).resolve()
+        for name in names:
+            if name.endswith(("/", "/.")) or (catalog / name).is_dir() or (installed / name).is_dir():
+                raise HarnessError(f"{field} requires individual files. {name!r} names a directory.")
+
+
 def read_config(checkout: Checkout) -> HarnessConfig:
     """Read and validate every supported section of the harness configuration."""
     project_root = checkout.project_root.resolve()
-    config = read_toml(project_root / CONFIG_PATH)
-    return HarnessConfig(
-        agents_md=_agents_md(config, project_root),
-        skills=_skills(config, project_root),
-        specifications=_specifications(config, project_root),
-        workflows=_workflows(config, project_root),
-        codex=_codex(config),
-        workers=_workers(config, project_root),
-        repository=_repository(config),
+    raw = read_toml(project_root / CONFIG_PATH)
+    config = HarnessConfig(
+        agents_md=_agents_md(raw, project_root),
+        skills=_skills(raw, project_root),
+        specifications=_specifications(raw, project_root),
+        workflows=_workflows(raw, project_root),
+        codex=_codex(raw),
+        workers=_workers(raw, project_root),
+        repository=_repository(raw),
     )
+    _validate_shared_files(checkout, config)
+    return config
 
 
 def read_worker_preset(path: Path, label: str) -> InlineWorkerRoleConfig:

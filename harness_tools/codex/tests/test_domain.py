@@ -22,7 +22,8 @@ from harness_tools.project import (
 _PROJECT_CONFIG = ".harness/config.toml"
 _AGENTS_CONFIG = "[agents_md]\nfragments = []\n"
 _EDITOR_CONFIG = (
-    _AGENTS_CONFIG + '[workers]\nroot = "team"\nshared = ["editor"]\n'
+    _AGENTS_CONFIG + '[workers]\nroot = "team"\n'
+    'shared = ["editor/worker.toml", "editor/description.md", "editor/instructions.md"]\n'
     '[[workers.role]]\nimport = "team/editor/worker.toml"\n'
 )
 _CATALOG_CONFIG = "catalog/codex/config.toml"
@@ -152,7 +153,7 @@ class TestGenerateRoles:
     def test_requires_installed_preset_and_inherited_files(
         self, checkout: Checkout, editor_inputs: tuple[Path, Path], missing: str
     ) -> None:
-        """Identify the required copy in a selected folder before writing the role."""
+        """Identify the required shared copy before writing the role."""
         project = checkout.project_root
         (project / _PROJECT_CONFIG).write_text(_EDITOR_CONFIG, encoding="utf-8")
         catalog, installed = editor_inputs

@@ -139,6 +139,54 @@ class TestCatalogDrift:
 class TestRecordedSources:
     """Verify which recorded paths are available for synchronization."""
 
+    def test_only_shared_rendered_fragments_have_a_catalog_baseline(self, checkout: Checkout) -> None:
+        """Return shared edits while keeping local validation and an overridden tool project-owned."""
+        project = checkout.project_root
+        (project / _CONFIG).write_text(
+            '[agents_md]\nshared = ["behavior/introducing_changes.md"]\n'
+            'fragments = [".harness/agents.md.d/behavior/introducing_changes.md", '
+            '".harness/agents.md.d/behavior/depmesh_validation.md", '
+            '".harness/agents.md.d/cli_tools/depmesh.md"]\n',
+            encoding="utf-8",
+        )
+        catalog = checkout.harness_root / "catalog/agents.md.d"
+        target = project / ".harness/agents.md.d"
+        shared = catalog / "behavior/introducing_changes.md"
+        installed = target / "behavior/introducing_changes.md"
+        validation = target / "behavior/depmesh_validation.md"
+        unselected = catalog / "cli_tools/depmesh.md"
+        local = target / "cli_tools/depmesh.md"
+        for path, content in (
+            (shared, b"Shared"),
+            (validation, b"Validation"),
+            (unselected, b"Default tool"),
+            (local, b"Project tool"),
+        ):
+            path.parent.mkdir(parents=True)
+            path.write_bytes(content)
+        sync_catalog(checkout, CopyDirection.INSTALL, (), {})
+        record_lock(checkout)
+
+        recorded = recorded_sources(checkout)
+
+        assert recorded[shared] == recorded[installed]
+        assert validation in recorded
+        assert local in recorded
+        assert unselected not in recorded
+        assert local.read_bytes() == b"Project tool"
+        (catalog / "behavior/new.md").write_bytes(b"New catalog entry")
+        _assert_matching_lock(checkout)
+        installed.write_bytes(b"Shared edit")
+        validation.write_bytes(b"Validation edit")
+        local.write_bytes(b"Local edit")
+        sync_catalog(checkout, CopyDirection.RETURN, (), recorded)
+
+        assert shared.read_bytes() == b"Shared edit"
+        assert not (catalog / "behavior/depmesh_validation.md").exists()
+        assert validation.read_bytes() == b"Validation edit"
+        assert unselected.read_bytes() == b"Default tool"
+        assert local.read_bytes() == b"Local edit"
+
     def test_missing_lock(self, checkout: Checkout) -> None:
         """Start with no baselines before the first lock recording."""
         assert recorded_sources(checkout) == {}

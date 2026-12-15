@@ -53,9 +53,6 @@ class AgentsMdConfig:
     fragments: tuple[Path, ...]
     root: Path = Path(AGENTS_MD_ROOT)
     shared: tuple[CatalogPath, ...] = ()
-    # pylint: disable-next=fixme
-    # TODO: Remove the skip list when both checkouts render only installed and local fragments.
-    skipped_fragments: tuple[Path, ...] = ()
     embedded_specs: tuple[Path, ...] = ()
     index_goal_prefixes_to_remove: tuple[str, ...] = ()
 

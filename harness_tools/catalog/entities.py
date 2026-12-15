@@ -7,16 +7,6 @@ from pathlib import Path
 from harness_tools.project import CatalogPath
 
 
-class AssetKind(StrEnum):
-    """Collections available to install from the catalog."""
-
-    SPECS = "specs"
-    WORKFLOWS = "workflows"
-    SKILLS = "skills"
-    AGENTS_MD = "agents.md.d"
-    WORKERS = "workers"
-
-
 class CopyDirection(StrEnum):
     """Direction of a catalog synchronization."""
 

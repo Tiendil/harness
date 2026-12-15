@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 
 from harness_tools.catalog import (
-    AssetKind,
     CatalogFileMapping,
     CopyDirection,
     file_pairs,
@@ -30,7 +29,7 @@ from harness_tools.catalog.domain import (
 )
 from harness_tools.catalog.entities import CatalogCollectionMapping
 from harness_tools.catalog.errors import InvalidCatalogMappingError, MissingInstalledFileError
-from harness_tools.domain import Sha256Digest, hash_file
+from harness_tools.domain import AssetKind, Sha256Digest, hash_file
 from harness_tools.project import (
     AgentsMdConfig,
     CatalogPath,
@@ -643,11 +642,11 @@ class TestSyncCatalog:
             (AssetKind.SPECS, '[specifications]\nspecs = ["nested"]'),
             (AssetKind.WORKFLOWS, '[workflows]\nfragments = ["nested"]'),
             (AssetKind.SKILLS, '[skills]\nshared = ["nested"]'),
-            (AssetKind.AGENTS_MD, '[agents_md]\nfragments = []\nshared = ["nested"]'),
-            (AssetKind.WORKERS, '[workers]\nshared = ["nested"]'),
+            (AssetKind.AGENTS_MD, '[agents_md]\nfragments = []\nshared = ["nested/shared.md"]'),
+            (AssetKind.WORKERS, '[workers]\nshared = ["nested/shared.md"]'),
         ],
     )
-    def test_synchronizes_selected_directory_under_custom_root(
+    def test_synchronizes_selected_files_under_custom_root(
         self, checkout: Checkout, kind: AssetKind, selection: str
     ) -> None:
         """Install and return shared edits while leaving neighboring project files alone."""

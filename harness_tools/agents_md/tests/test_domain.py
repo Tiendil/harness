@@ -14,13 +14,14 @@ from harness_tools.agents_md import (
     mise_index_lines,
     specification_index_lines,
 )
+from harness_tools.agents_md.domain import _validate_fragments
 from harness_tools.catalog import MissingInstalledFileError
 from harness_tools.domain import ProjectPath
 from harness_tools.mise import MiseTask
 from harness_tools.project import AgentsMdConfig, Checkout, HarnessConfig, SpecificationsConfig
 
 _PROJECT_CONFIG = ".harness/config.toml"
-_FRAGMENT = "agents.md.d/notes.md"
+_FRAGMENT = ".harness/agents.md.d/behavior/notes.md"
 
 
 @pytest.fixture(name="checkout")
@@ -29,7 +30,7 @@ def _checkout(tmp_path: Path) -> Checkout:
     config = project / _PROJECT_CONFIG
     config.parent.mkdir(parents=True)
     config.write_text(
-        "[agents_md]\nfragments = []\nskipped_fragments = []\n"
+        "[agents_md]\nfragments = []\n"
         'index_goal_prefixes_to_remove = ["This document ", "This document describes "]\n',
         encoding="utf-8",
     )
@@ -97,32 +98,109 @@ class TestGenerate:
 
         assert (checkout.project_root / "AGENTS.md").read_bytes() == b"Rendered instructions\n"
 
-    @pytest.mark.parametrize(
-        ("included", "skipped", "message"),
-        [
-            ([], [], "Unclassified fragments"),
-            ([_FRAGMENT, f"./{_FRAGMENT}"], [], "Duplicate entries"),
-            ([_FRAGMENT], [_FRAGMENT], "both included and skipped"),
-            (["elsewhere.md"], [], "not accessible Markdown fragments"),
-        ],
-    )
-    def test_rejects_invalid_fragment_selection(
-        self, checkout: Checkout, included: list[str], skipped: list[str], message: str
-    ) -> None:
-        """Reject invalid classified paths before rendering anything."""
+    def test_rejects_omitted_fragment_before_rendering(self, checkout: Checkout) -> None:
+        """A new Markdown file in a nested directory needs an explicit rendering position."""
         project = checkout.project_root
         fragment = project / _FRAGMENT
-        fragment.parent.mkdir()
+        fragment.parent.mkdir(parents=True)
         fragment.write_text("A project fragment\n", encoding="utf-8")
-        (project / _PROJECT_CONFIG).write_text(
-            f"[agents_md]\nfragments = {json.dumps(included)}\nskipped_fragments = {json.dumps(skipped)}\n",
-            encoding="utf-8",
-        )
 
-        with pytest.raises(ValueError, match=message):
+        with pytest.raises(ValueError, match="Missing entries in agents_md.fragments") as error:
             generate(checkout)
 
+        assert _FRAGMENT in str(error.value)
         assert not (project / "AGENTS.md").exists()
+
+
+class TestValidateFragments:
+    """Verify exact coverage of the Markdown files under the configured root."""
+
+    def test_checks_only_markdown_in_the_configured_root(self, checkout: Checkout) -> None:
+        """Ignore non-Markdown siblings and files under other fragment roots."""
+        for name in ("custom/notes.md", "custom/data.txt", _FRAGMENT, "agents.md.d/legacy.md"):
+            path = checkout.project_root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"Local")
+
+        _validate_fragments(checkout, AgentsMdConfig(root=Path("custom"), fragments=(Path("custom/notes.md"),)))
+
+    def test_rejects_duplicate_paths(self, checkout: Checkout) -> None:
+        """Equivalent spellings of a listed file still count as two entries."""
+        fragment = checkout.project_root / _FRAGMENT
+        fragment.parent.mkdir(parents=True)
+        fragment.write_bytes(b"Notes")
+        selection = AgentsMdConfig(fragments=(Path(_FRAGMENT), Path(f"./{_FRAGMENT}")))
+
+        with pytest.raises(ValueError, match="Duplicate entries in agents_md.fragments") as error:
+            _validate_fragments(checkout, selection)
+
+        assert _FRAGMENT in str(error.value)
+
+    @pytest.mark.parametrize(
+        "name",
+        ["agents.md.d/legacy.md", "vendor/catalog/agents.md.d/intro.md", ".harness/agents.md.d/data.txt"],
+    )
+    def test_rejects_paths_outside_the_markdown_set(self, checkout: Checkout, name: str) -> None:
+        """A path must identify a local Markdown file even with no shared selections."""
+        path = checkout.project_root / name
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"Other")
+
+        with pytest.raises(ValueError, match="not accessible Markdown fragments") as error:
+            _validate_fragments(checkout, AgentsMdConfig(fragments=(Path(name),)))
+
+        assert name in str(error.value)
+
+    @pytest.mark.parametrize(
+        ("root", "fragment"),
+        [
+            ("vendor/catalog/agents.md.d", "vendor/catalog/agents.md.d/notes.md"),
+            ("alias", "alias/notes.md"),
+            ("vendor", "vendor/catalog/agents.md.d/notes.md"),
+        ],
+    )
+    def test_rejects_catalog_files_inside_a_custom_root(self, checkout: Checkout, root: str, fragment: str) -> None:
+        """A custom root cannot make a catalog file a local rendering input."""
+        catalog = checkout.harness_root / "catalog/agents.md.d"
+        catalog.mkdir(parents=True)
+        (catalog / "notes.md").write_bytes(b"Catalog")
+        (checkout.project_root / "alias").symlink_to(catalog, target_is_directory=True)
+        selection = AgentsMdConfig(root=Path(root), fragments=(Path(fragment),))
+
+        with pytest.raises(ValueError, match="not accessible Markdown fragments") as error:
+            _validate_fragments(checkout, selection)
+
+        assert fragment in str(error.value)
+
+    def test_rejects_catalog_fragments_in_embedded_specs(self, checkout: Checkout) -> None:
+        """Embedding a specification cannot bypass the local fragment requirement."""
+        fragment = Path("vendor/catalog/agents.md.d/notes.md")
+        spec = Path("specs/intro.md")
+        for path in (fragment, spec):
+            source = checkout.project_root / path
+            source.parent.mkdir(parents=True)
+            source.write_bytes(b"Notes")
+        selection = AgentsMdConfig(fragments=(), embedded_specs=(spec, fragment))
+
+        with pytest.raises(ValueError, match="Catalog fragments in agents_md.embedded_specs") as error:
+            _validate_fragments(checkout, selection)
+
+        assert str(fragment) in str(error.value)
+        assert str(spec) not in str(error.value)
+
+    def test_rejects_a_link_outside_the_root(self, checkout: Checkout) -> None:
+        """A link in the local tree cannot point back to a catalog file."""
+        source = checkout.harness_root / "catalog/agents.md.d/notes.md"
+        source.parent.mkdir(parents=True)
+        source.write_bytes(b"Catalog")
+        link = checkout.project_root / _FRAGMENT
+        link.parent.mkdir(parents=True)
+        link.symlink_to(source)
+
+        with pytest.raises(ValueError, match="not accessible Markdown fragments") as error:
+            _validate_fragments(checkout, AgentsMdConfig(fragments=(Path(_FRAGMENT),)))
+
+        assert _FRAGMENT in str(error.value)
 
 
 class TestInputPaths:
@@ -137,23 +215,23 @@ class TestInputPaths:
         indexed.write_text("Specification\n", encoding="utf-8")
         config = HarnessConfig(
             agents_md=AgentsMdConfig(
-                fragments=(Path(_FRAGMENT),),
-                skipped_fragments=(),
+                fragments=(Path(_FRAGMENT), Path(".harness/agents.md.d/behavior/intro.md")),
                 embedded_specs=(Path("embedded.md"),),
             ),
             specifications=SpecificationsConfig(root=Path("other-specs")),
         )
 
-        assert set(input_paths(checkout, config)) == {
+        assert input_paths(checkout, config) == (
             checkout.harness_root / ".harness/AGENTS.md.tera",
             project / _FRAGMENT,
+            project / ".harness/agents.md.d/behavior/intro.md",
             project / "embedded.md",
             indexed,
-        }
+        )
 
     def test_can_omit_embedded_specs(self, checkout: Checkout) -> None:
         """Collect the template even when no specs or fragments are selected."""
-        config = HarnessConfig(agents_md=AgentsMdConfig(fragments=(), skipped_fragments=()))
+        config = HarnessConfig(agents_md=AgentsMdConfig(fragments=()))
 
         assert input_paths(checkout, config) == (checkout.harness_root / ".harness/AGENTS.md.tera",)
 

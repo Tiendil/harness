@@ -1,6 +1,5 @@
 """Validate fragment selection and build the shared AGENTS.md indexes."""
 
-import os
 import shlex
 import sys
 import tomllib
@@ -9,7 +8,8 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from harness_tools.agents_md.operations import render_agents_md
-from harness_tools.catalog import AssetKind, validate_installed_inputs
+from harness_tools.catalog import validate_installed_inputs
+from harness_tools.domain import AssetKind
 from harness_tools.donna import workflows
 from harness_tools.markdown import files as markdown_files
 from harness_tools.mise import MiseTask, tasks_by_tags
@@ -26,53 +26,41 @@ def _path_list(paths: Iterable[Path]) -> str:
     return "\n".join(f"- {path.as_posix()}" for path in sorted(paths, key=Path.as_posix))
 
 
-def _duplicate_errors(selection: AgentsMdConfig) -> list[str]:
-    errors = []
-    for field, paths in (("fragments", selection.fragments), ("skipped_fragments", selection.skipped_fragments)):
-        duplicates = {path for path, count in Counter(paths).items() if count > 1}
-        if duplicates:
-            errors.append(f"Duplicate entries in agents_md.{field}:\n{_path_list(duplicates)}")
-    return errors
-
-
 def _validate_fragments(checkout: Checkout, selection: AgentsMdConfig) -> None:
-    errors = _duplicate_errors(selection)
-    roots = [selection.root]
-    # pylint: disable-next=fixme
-    # TODO: Drop legacy roots when both checkouts use installed AGENTS.md fragments.
-    if not selection.shared:
-        catalog_fragments = checkout.harness_root / "catalog/agents.md.d"
-        catalog_root = Path(os.path.relpath(catalog_fragments, checkout.project_root))
-        roots.append(Path("agents.md.d"))
-        if any(path.is_relative_to(catalog_root) for path in selection.fragments):
-            roots.append(catalog_root)
+    root = checkout.project_root / selection.root
+    resolved_root = root.resolve()
+    catalog = (checkout.harness_root / "catalog").resolve()
     accessible = {
         path.relative_to(checkout.project_root)
-        for root in roots
-        for path in markdown_files(checkout.project_root / root)
+        for path in markdown_files(root)
+        if (resolved := path.resolve()).is_relative_to(resolved_root) and not resolved.is_relative_to(catalog)
     }
-    included = set(selection.fragments)
-    skipped = set(selection.skipped_fragments)
 
-    overlap = included & skipped
-    if overlap:
-        errors.append(f"Fragments cannot be both included and skipped:\n{_path_list(overlap)}")
+    counts = Counter(selection.fragments)
+    errors = []
 
-    unavailable = (included | skipped) - accessible
+    duplicates = {path for path, count in counts.items() if count > 1}
+    if duplicates:
+        errors.append(f"Duplicate entries in agents_md.fragments:\n{_path_list(duplicates)}")
+
+    unavailable = counts.keys() - accessible
     if unavailable:
-        fragment_roots = ", ".join(root.as_posix() for root in roots)
         errors.append(
-            "Configured paths are not accessible Markdown fragments under the fragment roots:\n"
-            f"{_path_list(unavailable)}\nFragment roots: {fragment_roots}"
+            f"Configured paths are not accessible Markdown fragments under {selection.root}:\n"
+            f"{_path_list(unavailable)}"
         )
 
-    undecided = accessible - included - skipped
-    if undecided:
-        errors.append(
-            "Unclassified fragments require a developer decision:\n"
-            f"{_path_list(undecided)}\nAsk the developer whether each path belongs in agents_md.fragments or "
-            "agents_md.skipped_fragments. Do not classify new fragments automatically."
-        )
+    missing = accessible - counts.keys()
+    if missing:
+        errors.append(f"Missing entries in agents_md.fragments:\n{_path_list(missing)}")
+
+    embedded_fragments = {
+        path
+        for path in selection.embedded_specs
+        if (checkout.project_root / path).resolve().is_relative_to(catalog / AssetKind.AGENTS_MD)
+    }
+    if embedded_fragments:
+        errors.append(f"Catalog fragments in agents_md.embedded_specs:\n{_path_list(embedded_fragments)}")
 
     if errors:
         raise _validation_failure(errors)
@@ -92,10 +80,7 @@ def generate(checkout: Checkout) -> None:
     validate_installed_inputs(checkout, config, AssetKind.AGENTS_MD, fragments)
     validate_installed_inputs(checkout, config, AssetKind.SPECS)
     _validate_fragments(checkout, selection)
-    sys.stdout.write(
-        f"Validated {len(selection.fragments)} included and "
-        f"{len(selection.skipped_fragments)} skipped AGENTS.md fragments.\n"
-    )
+    sys.stdout.write(f"Validated {len(selection.fragments)} AGENTS.md fragments.\n")
     sys.stdout.flush()
     render_agents_md(checkout)
 

@@ -121,9 +121,7 @@ description = "Initialize harness"
 dir = "{{ vars.harness_project_root }}"
 run = [
   "mise run harness:load",
-  "mise run harness:specs:install",
-  "mise run harness:workflows:install",
-  "mise run harness:skills:install",
+  "mise run harness:tools -- sync install",
   "mise run harness:generate",
   "mise run harness:lock:check",
 ]

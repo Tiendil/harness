@@ -263,6 +263,64 @@ class TestMain:
         assert (destination / "nested/other.md").read_bytes() == b"nested/other.md"
         assert (destination / "extra.md").exists() == (not artifacts)
 
+    @pytest.mark.parametrize("collection", ["agents.md.d", "workers"])
+    def test_directory_filter_installs_only_listed_files(
+        self, recorded_checkout: Checkout, monkeypatch: pytest.MonkeyPatch, collection: str
+    ) -> None:
+        """A new catalog neighbor stays outside the files selected for this directory."""
+        project = recorded_checkout.project_root
+        header = '[agents_md]\nfragments = ["custom/group/first.md", "custom/other.md"]\n'
+        if collection == "workers":
+            header = "[agents_md]\nfragments = []\n[workers]\n"
+        (project / ".harness/config.toml").write_text(
+            header + 'root = "custom"\nshared = ["group/first.md", "other.md"]\n', encoding="utf-8"
+        )
+        catalog = recorded_checkout.harness_root / "catalog" / collection
+        (catalog / "group").mkdir(parents=True)
+        (catalog / "group/first.md").write_bytes(b"Selected")
+        (catalog / "other.md").write_bytes(b"Outside the filter")
+        args = ["harness_tools", "--project-root", str(project), "sync", "install", f"{collection}/group"]
+        monkeypatch.setattr(sys, "argv", args)
+
+        assert main() == 0
+        (catalog / "group/new.md").write_bytes(b"New")
+        assert main() == 0
+
+        assert (project / "custom/group/first.md").read_bytes() == b"Selected"
+        assert not (project / "custom/group/new.md").exists()
+        assert not (project / "custom/other.md").exists()
+
+    @pytest.mark.parametrize("direction", ["install", "return"])
+    def test_directory_selection_blocks_all_requested_writes(
+        self,
+        recorded_checkout: Checkout,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        direction: str,
+    ) -> None:
+        """An invalid worker selection must fail before copying a valid specification."""
+        project = recorded_checkout.project_root
+        harness = recorded_checkout.harness_root
+        config = project / ".harness/config.toml"
+        config.write_text(config.read_text(encoding="utf-8") + '[workers]\nshared = ["roles"]\n', encoding="utf-8")
+        catalog = harness / "catalog/specs/shared/file.md"
+        installed = project / "specs/shared/file.md"
+        if direction == "install":
+            (harness / "catalog/workers/roles").mkdir(parents=True)
+            catalog.write_bytes(b"Updated")
+        else:
+            (project / ".harness/workers/roles").mkdir(parents=True)
+            installed.write_bytes(b"Updated")
+        before = (catalog.read_bytes(), installed.read_bytes())
+        args = ["harness_tools", "--project-root", str(project), "sync", direction, "specs", "workers"]
+        monkeypatch.setattr(sys, "argv", args)
+
+        assert main() == 1
+        diagnostic = capsys.readouterr().err
+        assert "workers.shared" in diagnostic
+        assert "roles" in diagnostic
+        assert (catalog.read_bytes(), installed.read_bytes()) == before
+
     def test_sync_reports_a_destination_edit(
         self, recorded_checkout: Checkout, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:

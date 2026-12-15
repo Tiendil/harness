@@ -4,10 +4,10 @@ from collections.abc import Collection, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import assert_never
 
-from harness_tools.catalog.entities import AssetKind, CatalogCollectionMapping, CatalogFileMapping, CopyDirection
+from harness_tools.catalog.entities import CatalogCollectionMapping, CatalogFileMapping, CopyDirection
 from harness_tools.catalog.errors import InvalidCatalogMappingError, MissingInstalledFileError
 from harness_tools.catalog.operations import copy_pair, is_paired, selection_files
-from harness_tools.domain import Sha256Digest, hash_file
+from harness_tools.domain import AssetKind, Sha256Digest, hash_file
 from harness_tools.project import LOCK_PATH, CatalogPath, Checkout, HarnessConfig, read_config
 
 

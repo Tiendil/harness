@@ -49,7 +49,7 @@ enabled_mcp_servers = []  # Array of non-empty server names.
 
 [workers]
 root = ".harness/workers"
-shared = []  # Array of catalog worker file or directory paths.
+shared = []  # Array of catalog worker file paths.
 role = []    # Array of worker role tables.
 
 [repository]
@@ -72,8 +72,12 @@ Each table's `root` sets the installation directory in the target checkout.
 | `[agents_md]` | `shared` | `catalog/agents.md.d/` |
 | `[workers]` | `shared` | `catalog/workers/` |
 
-Each selection MAY name files and directories relative to its catalog directory.
+Each selection MUST use paths relative to its catalog directory.
 Selection paths MUST NOT be absolute, name the collection root, or contain a `..` component.
+Each entry in `agents_md.shared` and `workers.shared` MUST name an individual file.
+The loader MUST reject an entry in either list if it ends in `/` or `/.` or identifies a directory in the catalog or under the installation root.
+The loader MUST allow a file path even when the file is absent from either or both locations.
+The specification, workflow, and skill selections MAY name files or directories.
 Each selected file MUST have the same relative path under its catalog directory and installation root.
 Configured roots MUST be non-empty relative paths that resolve inside the target checkout.
 Catalog synchronization MUST check the containment of each resolved root when it uses it.
