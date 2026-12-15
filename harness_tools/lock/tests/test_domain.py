@@ -139,6 +139,37 @@ class TestCatalogDrift:
 class TestRecordedSources:
     """Verify which recorded paths are available for synchronization."""
 
+    def test_session_skill_keeps_new_files_local_until_explicitly_selected(self, checkout: Checkout) -> None:
+        """Return edits to installed skill files while a new neighboring file stays project-owned."""
+        config = checkout.project_root / _CONFIG
+        settings = _ORIGINAL_CONFIG + "[skills]\n"
+        config.write_text(settings + 'shared = ["session"]\n', encoding="utf-8")
+        catalog = checkout.harness_root / "catalog/skills/session"
+        installed = checkout.project_root / ".agents/skills/session"
+        (catalog / "docs").mkdir(parents=True)
+        (catalog / "SKILL.md").write_bytes(b"Session")
+        (catalog / "docs/guide.md").write_bytes(b"Guide")
+
+        sync_catalog(checkout, CopyDirection.INSTALL, (), {})
+        assert (installed / "SKILL.md").read_bytes() == b"Session"
+        assert (installed / "docs/guide.md").read_bytes() == b"Guide"
+        record_lock(checkout)
+        (installed / "docs/local.md").write_bytes(b"Local")
+        _assert_matching_lock(checkout)
+
+        (installed / "SKILL.md").write_bytes(b"Updated session")
+        (installed / "docs/guide.md").write_bytes(b"Updated guide")
+        sync_catalog(checkout, CopyDirection.RETURN, (), recorded_sources(checkout))
+        assert (catalog / "SKILL.md").read_bytes() == b"Updated session"
+        assert (catalog / "docs/guide.md").read_bytes() == b"Updated guide"
+        assert not (catalog / "docs/local.md").exists()
+
+        config.write_text(settings + 'shared = ["session", "session/docs/local.md"]\n', encoding="utf-8")
+        sync_catalog(checkout, CopyDirection.RETURN, (), recorded_sources(checkout))
+        assert (catalog / "docs/local.md").read_bytes() == b"Local"
+        record_lock(checkout)
+        _assert_matching_lock(checkout)
+
     def test_only_shared_rendered_fragments_have_a_catalog_baseline(self, checkout: Checkout) -> None:
         """Return shared edits while keeping local validation and an overridden tool project-owned."""
         project = checkout.project_root
