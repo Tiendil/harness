@@ -1,17 +1,20 @@
 """Resolve Codex configuration and worker roles from harness settings."""
 
+from dataclasses import replace
 from pathlib import Path
 from typing import assert_never, cast
 
+from harness_tools.catalog import generation_pairs
 from harness_tools.codex.entities import WorkerRole
 from harness_tools.codex.operations import config_sources
 from harness_tools.core import read_toml
+from harness_tools.domain import AssetKind
 from harness_tools.project import (
     Checkout,
+    HarnessConfig,
     ImportedWorkerRoleConfig,
     InlineWorkerRoleConfig,
     WorkerRoleName,
-    WorkersConfig,
     read_config,
     read_worker_preset,
 )
@@ -47,11 +50,14 @@ def _resolve_imported_role(entry: ImportedWorkerRoleConfig, project_root: Path, 
     return WorkerRole(name=name, description=description, fragments=fragments, preset=preset_path)
 
 
-def load_worker_roles(project_root: Path, workers: WorkersConfig) -> list[WorkerRole]:
-    """Resolve inline and imported roles in configuration order."""
+def load_worker_roles(checkout: Checkout, config: HarnessConfig) -> list[WorkerRole]:
+    """Resolve roles in configuration order and use installed paths for shared instructions."""
+    project_root = checkout.project_root
+    pairs = generation_pairs(checkout, config, AssetKind.WORKERS)
+    installed = {pair.source.resolve(): pair.installed for pair in pairs}
     roles: list[WorkerRole] = []
     names: set[WorkerRoleName] = set()
-    for index, entry in enumerate(workers.roles, start=1):
+    for index, entry in enumerate(config.workers.roles, start=1):
         match entry:
             case InlineWorkerRoleConfig():
                 role = _resolve_inline_role(entry, project_root)
@@ -63,7 +69,8 @@ def load_worker_roles(project_root: Path, workers: WorkersConfig) -> list[Worker
         if role.name in names:
             raise ValueError(f"Duplicate Codex role name: {role.name}")
         names.add(role.name)
-        roles.append(role)
+        fragments = tuple(installed.get(path.resolve(), path) for path in role.fragments)
+        roles.append(replace(role, fragments=fragments))
     return roles
 
 

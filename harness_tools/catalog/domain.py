@@ -50,12 +50,17 @@ def catalog_selections(
         yield CatalogCollectionMapping(source_directory, installed_directory, names)
 
 
+def generation_pairs(checkout: Checkout, config: HarnessConfig, kind: AssetKind) -> Iterator[CatalogFileMapping]:
+    """Map one generator's selected inputs without consulting the source lock."""
+    for selection in catalog_selections(checkout, config, (kind,)):
+        yield from selection_files(selection, {})
+
+
 def validate_installed_inputs(
     checkout: Checkout, config: HarnessConfig, kind: AssetKind, paths: Iterable[Path] | None = None
 ) -> None:
     """Require the copies a generator reads, or the whole selection for an index."""
-    selections = catalog_selections(checkout, config, (kind,))
-    pairs = (pair for selection in selections for pair in selection_files(selection, {}))
+    pairs = generation_pairs(checkout, config, kind)
     if paths is None:
         missing_pairs = (pair for pair in pairs if not pair.installed.is_file())
     else:

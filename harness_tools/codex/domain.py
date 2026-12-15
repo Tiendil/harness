@@ -38,7 +38,7 @@ def generate_roles(checkout: Checkout) -> int:
         if isinstance(entry, ImportedWorkerRoleConfig)
     )
     validate_installed_inputs(checkout, config, AssetKind.WORKERS, presets)
-    roles = load_worker_roles(checkout.project_root, config.workers)
+    roles = load_worker_roles(checkout, config)
     validate_installed_inputs(checkout, config, AssetKind.WORKERS, _role_input_paths(roles))
     rendered = {f"{role.name}.toml": render_role(role) for role in roles}
     write_roles(checkout.project_root, rendered)
@@ -60,9 +60,9 @@ def input_paths(checkout: Checkout, config: HarnessConfig, missing: Collection[P
             for entry in workers.roles
             if not isinstance(entry, ImportedWorkerRoleConfig) or (root / entry.preset).resolve() not in missing
         )
-        workers = replace(workers, roles=entries)
+        config = replace(config, workers=replace(workers, roles=entries))
 
-    role_sources = _role_input_paths(load_worker_roles(root, workers))
+    role_sources = _role_input_paths(load_worker_roles(checkout, config))
     sources.extend(
         role_source_path(root, path) for path in sorted(role_sources) if not missing or path.resolve() not in missing
     )

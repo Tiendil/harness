@@ -7,11 +7,12 @@ from pathlib import Path
 
 import pytest
 
+from harness_tools.catalog import file_pairs
 from harness_tools.cli.cli import _report_lock, main
-from harness_tools.core import HarnessError
+from harness_tools.core import HarnessError, read_toml
 from harness_tools.domain import ProjectPath
-from harness_tools.lock import LOCK_PATH, LockComparison, check_lock, record_lock
-from harness_tools.project import Checkout
+from harness_tools.lock import LOCK_PATH, LockComparison, check_lock, record_lock, recorded_sources
+from harness_tools.project import Checkout, read_config
 
 
 @pytest.fixture(name="recorded_checkout")
@@ -37,8 +38,75 @@ def _recorded_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Check
     return checkout
 
 
+@pytest.fixture(name="worker_checkout")
+def _worker_checkout(recorded_checkout: Checkout) -> Checkout:
+    project = recorded_checkout.project_root
+    catalog = recorded_checkout.harness_root / "catalog/workers"
+    (project / ".harness/config.toml").write_text(
+        '[agents_md]\nfragments = []\n[workers]\nroot = "team"\n'
+        'shared = ["roles/editor.md", "behaviors/common.md"]\n'
+        '[[workers.role]]\nimport = "vendor/catalog/workers/presets/editor.toml"\n'
+        '[[workers.role]]\nimport = "vendor/catalog/workers/presets/editor.toml"\nname = "reviewer"\n'
+        'fragments = ["team/behaviors/common.md", "team/roles/local.md"]\n',
+        encoding="utf-8",
+    )
+    preset = 'name = "editor"\ndescription = "Editor"\nfragments = ["../roles/editor.md", "../behaviors/common.md"]\n'
+    for path, content in (
+        (catalog / "presets/editor.toml", preset),
+        (catalog / "roles/editor.md", "Edit"),
+        (catalog / "behaviors/common.md", "Original"),
+        (project / "team/roles/local.md", "Review"),
+    ):
+        path.parent.mkdir(parents=True)
+        path.write_text(content, encoding="utf-8")
+    return recorded_checkout
+
+
 class TestMain:
     """Verify the exit status and diagnostics for harness failures."""
+
+    def test_worker_behavior_edit_reaches_both_roles_and_returns_once(
+        self, worker_checkout: Checkout, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Use the installed behavior in each role's order and keep the overridden role local."""
+        project = worker_checkout.project_root
+        catalog = worker_checkout.harness_root / "catalog/workers"
+        args = ["harness_tools", "--project-root", str(project)]
+        monkeypatch.setattr(sys, "argv", [*args, "sync", "install", "workers"])
+        assert main() == 0
+        record_lock(worker_checkout)
+        (project / "team/behaviors/common.md").write_bytes(b"Edited")
+
+        monkeypatch.setattr(sys, "argv", [*args, "generate", "codex-roles"])
+        assert main() == 0
+        roles = project / ".codex/agents"
+        assert read_toml(roles / "editor.toml")["developer_instructions"] == "Edit\n\nEdited"
+        assert read_toml(roles / "reviewer.toml")["developer_instructions"] == "Edited\n\nReview"
+        assert (catalog / "behaviors/common.md").read_bytes() == b"Original"
+
+        pairs = file_pairs(worker_checkout, read_config(worker_checkout), recorded_sources(worker_checkout))
+        assert [pair.source for pair in pairs] == [catalog / "roles/editor.md", catalog / "behaviors/common.md"]
+        monkeypatch.setattr(sys, "argv", [*args, "sync", "return"])
+        assert main() == 0
+        assert (catalog / "behaviors/common.md").read_bytes() == b"Edited"
+        assert not (catalog / "roles/local.md").exists()
+        assert read_toml(catalog / "presets/editor.toml")["name"] == "editor"
+
+    def test_catalog_preset_requires_installed_role_fragment(
+        self, worker_checkout: Checkout, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Report a missing inherited copy even while its catalog source is available."""
+        project = worker_checkout.project_root
+        args = ["harness_tools", "--project-root", str(project)]
+        monkeypatch.setattr(sys, "argv", [*args, "sync", "install", "workers/behaviors"])
+        assert main() == 0
+        monkeypatch.setattr(sys, "argv", [*args, "generate", "codex-roles"])
+
+        assert main() == 1
+        diagnostic = capsys.readouterr().err
+        assert str(project / "team/roles/editor.md") in diagnostic
+        assert "sync install workers/roles/editor.md" in diagnostic
+        assert not (project / ".codex/agents/editor.toml").exists()
 
     @pytest.mark.parametrize(
         "command",

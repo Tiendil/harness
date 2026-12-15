@@ -10,6 +10,7 @@ from harness_tools.catalog import (
     CatalogFileMapping,
     CopyDirection,
     file_pairs,
+    generation_pairs,
     restore_deleted,
     sync_catalog,
     validate_installed_inputs,
@@ -94,6 +95,28 @@ class TestCatalogSelections:
 
         with pytest.raises(InvalidCatalogMappingError):
             tuple(catalog_selections(checkout, config))
+
+
+class TestGenerationPairs:
+    """Verify which selected files a generator can resolve."""
+
+    def test_includes_missing_file_only_from_requested_collection(self, checkout: Checkout) -> None:
+        """Map an explicit file before either copy exists."""
+        config = HarnessConfig(
+            agents_md=AgentsMdConfig(fragments=(), shared=(CatalogPath("intro.md"),)),
+            workers=WorkersConfig(root=Path("team"), shared=(CatalogPath("roles/editor.md"),)),
+        )
+
+        assert tuple(generation_pairs(checkout, config, AssetKind.WORKERS)) == (
+            CatalogFileMapping(
+                checkout.harness_root / "catalog/workers/roles/editor.md",
+                checkout.project_root / "team/roles/editor.md",
+            ),
+        )
+
+    def test_empty_selection(self, checkout: Checkout) -> None:
+        """Leave the generator with no shared paths."""
+        assert not tuple(generation_pairs(checkout, _EMPTY_CONFIG, AssetKind.WORKERS))
 
 
 class TestValidateInstalledInputs:
