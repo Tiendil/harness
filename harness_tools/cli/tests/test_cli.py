@@ -16,6 +16,73 @@ from harness_tools.project import Checkout
 class TestMain:
     """Verify the exit status and diagnostics for harness failures."""
 
+    @pytest.mark.parametrize(
+        "command",
+        [
+            (
+                "agents-md",
+                "agents.md.d",
+                '[agents_md]\nroot = "custom/agents.md.d"\nshared = ["input.md"]\n'
+                'fragments = ["custom/agents.md.d/input.md"]\n',
+            ),
+            (
+                "agents-md",
+                "specs",
+                '[agents_md]\nfragments = []\n[specifications]\nroot = "custom/specs"\nspecs = ["input.md"]\n',
+            ),
+            (
+                "codex-roles",
+                "workers",
+                '[agents_md]\nfragments = []\n[workers]\nroot = "custom/workers"\nshared = ["input.md"]\n'
+                '[[workers.role]]\nname = "editor"\ndescription = "Editor"\nfragments = ["custom/workers/input.md"]\n',
+            ),
+        ],
+    )
+    def test_generation_reports_how_to_install_a_missing_input(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        command: tuple[str, str, str],
+    ) -> None:
+        """Point to the required installed copy and the command for its collection."""
+        target, collection, settings = command
+        config = tmp_path / ".harness/config.toml"
+        config.parent.mkdir()
+        config.write_text(settings, encoding="utf-8")
+        source = tmp_path / "vendor/catalog" / collection / "input.md"
+        source.parent.mkdir(parents=True)
+        source.write_bytes(b"Available in catalog")
+        installed = tmp_path / "custom" / collection / "input.md"
+        monkeypatch.setattr("harness_tools.cli.cli.discover_checkout", _discover_checkout)
+        monkeypatch.setattr(sys, "argv", ["harness_tools", "--project-root", str(tmp_path), "generate", target])
+
+        assert main() == 1
+        captured = capsys.readouterr()
+        assert not captured.out
+        assert str(installed) in captured.err
+        assert f"mise run harness:tools -- sync install {collection}" in captured.err
+        assert not installed.exists()
+
+    def test_missing_local_preset_does_not_suggest_installation(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """An unselected file under the worker root belongs to the project."""
+        config = tmp_path / ".harness/config.toml"
+        config.parent.mkdir()
+        config.write_text(
+            '[agents_md]\nfragments = []\n[workers]\nshared = ["shared.toml"]\n'
+            '[[workers.role]]\nimport = ".harness/workers/local.toml"\n',
+            encoding="utf-8",
+        )
+        monkeypatch.setattr("harness_tools.cli.cli.discover_checkout", _discover_checkout)
+        monkeypatch.setattr(sys, "argv", ["harness_tools", "--project-root", str(tmp_path), "generate", "codex-roles"])
+
+        assert main() == 1
+        captured = capsys.readouterr()
+        assert ".harness/workers/local.toml" in captured.err
+        assert "sync install" not in captured.err
+
     def test_generation_reports_harness_error(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:

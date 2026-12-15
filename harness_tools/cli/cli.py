@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import assert_never
 
 from harness_tools.agents_md import generate as generate_agents_md
-from harness_tools.catalog import AssetKind, CopyDirection, sync_catalog
+from harness_tools.catalog import AssetKind, CopyDirection, MissingInstalledFileError, sync_catalog
 from harness_tools.codex import generate_config, generate_roles
 from harness_tools.core import HarnessError
 from harness_tools.lock import APPLY_HINT, LOCK_PATH, LockComparison, check_lock, record_lock, recorded_sources
@@ -92,6 +92,15 @@ def _generate(checkout: Checkout, target: _GenerationTarget) -> int:
                 assert_never(target)
     except subprocess.CalledProcessError as error:
         return error.returncode
+    except MissingInstalledFileError as error:
+        collection = error.catalog_path.parts[0]
+        sys.stderr.write(
+            f"{error}.\n"
+            "Restore a deleted copy from project history.\n"
+            "For a first installation, commit or back up local edits in this collection, then run\n"
+            f"  mise run harness:tools -- sync install {collection}\n"
+        )
+        return 1
     except (HarnessError, OSError, ValueError) as error:
         prefixes = {
             _GenerationTarget.AGENTS_MD: "",

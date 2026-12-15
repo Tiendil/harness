@@ -67,6 +67,7 @@ layer = "shared_services"
 [[modules]]
 path = "harness_tools.agents_md"
 depends_on = [
+    "harness_tools.catalog",
     "harness_tools.core",
     "harness_tools.domain",
     "harness_tools.donna",
@@ -84,7 +85,7 @@ layer = "domain_level"
 
 [[modules]]
 path = "harness_tools.codex"
-depends_on = ["harness_tools.core", "harness_tools.domain", "harness_tools.project"]
+depends_on = ["harness_tools.catalog", "harness_tools.core", "harness_tools.domain", "harness_tools.project"]
 layer = "domain_level"
 
 [[modules]]

@@ -14,6 +14,7 @@ from harness_tools.agents_md import (
     mise_index_lines,
     specification_index_lines,
 )
+from harness_tools.catalog import MissingInstalledFileError
 from harness_tools.domain import ProjectPath
 from harness_tools.mise import MiseTask
 from harness_tools.project import AgentsMdConfig, Checkout, HarnessConfig, SpecificationsConfig
@@ -37,6 +38,53 @@ def _checkout(tmp_path: Path) -> Checkout:
 
 class TestGenerate:
     """Verify fragment validation before rendering."""
+
+    def test_repeated_generation_preserves_installed_edits(
+        self, checkout: Checkout, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Render from a custom root without installing missing skills or importing other fragments."""
+        project = checkout.project_root
+        (project / _PROJECT_CONFIG).write_text(
+            '[agents_md]\nroot = "instructions"\nshared = ["intro.md"]\nfragments = ["instructions/intro.md"]\n'
+            '[skills]\nshared = ["session"]\n',
+            encoding="utf-8",
+        )
+        catalog = checkout.harness_root / "catalog/agents.md.d"
+        catalog.mkdir(parents=True)
+        (catalog / "intro.md").write_bytes(b"Catalog")
+        (catalog / "other.md").write_bytes(b"Unselected")
+        installed = project / "instructions/intro.md"
+        installed.parent.mkdir()
+        installed.write_bytes(b"Edited")
+        _use_command(tmp_path, monkeypatch, "mise", 'cat instructions/intro.md > "$4"')
+        _use_command(tmp_path, monkeypatch, "cog", 'cat "$4"')
+
+        for _ in range(2):
+            generate(checkout)
+            assert (project / "AGENTS.md").read_bytes() == b"Edited\n"
+
+        assert installed.read_bytes() == b"Edited"
+        assert (catalog / "intro.md").read_bytes() == b"Catalog"
+        assert not (project / "instructions/other.md").exists()
+        assert not (project / ".agents/skills/session").exists()
+
+    def test_requires_missing_indexed_specification(self, checkout: Checkout) -> None:
+        """Report a selected specification missing from the index even when it is not embedded."""
+        project = checkout.project_root
+        (project / _PROJECT_CONFIG).write_text(
+            '[agents_md]\nfragments = []\n[specifications]\nroot = "docs"\nspecs = ["shared.md"]\n',
+            encoding="utf-8",
+        )
+        source = checkout.harness_root / "catalog/specs/shared.md"
+        source.parent.mkdir(parents=True)
+        source.write_bytes(b"Shared")
+
+        with pytest.raises(MissingInstalledFileError) as error:
+            generate(checkout)
+
+        assert error.value.catalog_path == Path("specs/shared.md")
+        assert str(project / "docs/shared.md") in str(error.value)
+        assert not (project / "AGENTS.md").exists()
 
     def test_renders_valid_selection(
         self, checkout: Checkout, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

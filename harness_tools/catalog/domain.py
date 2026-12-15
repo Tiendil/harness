@@ -1,11 +1,11 @@
 """Resolve and synchronize catalog mappings."""
 
-from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import assert_never
 
 from harness_tools.catalog.entities import AssetKind, CatalogCollectionMapping, CatalogFileMapping, CopyDirection
-from harness_tools.catalog.errors import InvalidCatalogMappingError
+from harness_tools.catalog.errors import InvalidCatalogMappingError, MissingInstalledFileError
 from harness_tools.catalog.operations import copy_pair, is_paired, selection_files
 from harness_tools.domain import Sha256Digest
 from harness_tools.project import CatalogPath, Checkout, HarnessConfig, read_config
@@ -35,9 +35,11 @@ def _installed_directory(project_root: Path, configured_root: Path, kind: AssetK
     return installed_directory
 
 
-def catalog_selections(checkout: Checkout, config: HarnessConfig) -> Iterator[CatalogCollectionMapping]:
-    """Resolve the same catalog selections for installation, return, and locking."""
-    for kind in AssetKind:
+def catalog_selections(
+    checkout: Checkout, config: HarnessConfig, kinds: tuple[AssetKind, ...] = tuple(AssetKind)
+) -> Iterator[CatalogCollectionMapping]:
+    """Resolve the configured roots and names of the requested collections."""
+    for kind in kinds:
         names, configured_root = _configured_selection(config, kind)
         if not names:
             continue
@@ -46,6 +48,26 @@ def catalog_selections(checkout: Checkout, config: HarnessConfig) -> Iterator[Ca
         if source_directory.resolve() != source_directory:
             raise InvalidCatalogMappingError(f"Catalog directory resolves outside its collection: {source_directory}")
         yield CatalogCollectionMapping(source_directory, installed_directory, names)
+
+
+def validate_installed_inputs(
+    checkout: Checkout, config: HarnessConfig, kind: AssetKind, paths: Iterable[Path] | None = None
+) -> None:
+    """Require the copies a generator reads, or the whole selection for an index."""
+    selections = catalog_selections(checkout, config, (kind,))
+    pairs = (pair for selection in selections for pair in selection_files(selection, {}))
+    if paths is None:
+        missing_pairs = (pair for pair in pairs if not pair.installed.is_file())
+    else:
+        missing_paths = {path.resolve() for path in paths if not path.is_file()}
+        if not missing_paths:
+            return
+        missing_pairs = (pair for pair in pairs if pair.installed.resolve() in missing_paths)
+
+    pair = next(missing_pairs, None)
+    if pair is not None:
+        catalog_path = pair.source.relative_to(checkout.harness_root / "catalog")
+        raise MissingInstalledFileError(pair.installed, catalog_path)
 
 
 def _validate_file(path: Path, occupied: Collection[Path]) -> None:

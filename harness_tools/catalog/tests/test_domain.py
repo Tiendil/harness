@@ -5,7 +5,14 @@ from pathlib import Path
 
 import pytest
 
-from harness_tools.catalog import AssetKind, CatalogFileMapping, CopyDirection, file_pairs, sync_catalog
+from harness_tools.catalog import (
+    AssetKind,
+    CatalogFileMapping,
+    CopyDirection,
+    file_pairs,
+    sync_catalog,
+    validate_installed_inputs,
+)
 from harness_tools.catalog.domain import (
     _configured_selection,
     _installed_directory,
@@ -16,7 +23,7 @@ from harness_tools.catalog.domain import (
     catalog_selections,
 )
 from harness_tools.catalog.entities import CatalogCollectionMapping
-from harness_tools.catalog.errors import InvalidCatalogMappingError
+from harness_tools.catalog.errors import InvalidCatalogMappingError, MissingInstalledFileError
 from harness_tools.domain import Sha256Digest
 from harness_tools.project import (
     AgentsMdConfig,
@@ -76,6 +83,59 @@ class TestCatalogSelections:
 
         with pytest.raises(InvalidCatalogMappingError):
             tuple(catalog_selections(checkout, config))
+
+
+class TestValidateInstalledInputs:
+    """Verify which shared copies a generator requires."""
+
+    def test_requires_nested_files_for_the_whole_selection(self, checkout: Checkout) -> None:
+        """Check each file below a selected specification directory for the index."""
+        config = HarnessConfig(
+            agents_md=AgentsMdConfig(fragments=()),
+            specifications=SpecificationsConfig(specs=(CatalogPath("meta"),)),
+        )
+        source = checkout.harness_root / "catalog/specs/meta/format.md"
+        source.parent.mkdir(parents=True)
+        source.write_bytes(b"Catalog")
+        installed = checkout.project_root / "specs/meta/format.md"
+
+        with pytest.raises(MissingInstalledFileError) as error:
+            validate_installed_inputs(checkout, config, AssetKind.SPECS)
+
+        assert error.value.catalog_path == Path("specs/meta/format.md")
+        assert str(installed) in str(error.value)
+        assert not installed.exists()
+
+    def test_filters_by_required_paths(self, checkout: Checkout) -> None:
+        """Report only the requested missing file, resolving preset-relative references."""
+        config = HarnessConfig(
+            agents_md=AgentsMdConfig(fragments=()),
+            workers=WorkersConfig(root=Path("team"), shared=(CatalogPath("unused.md"), CatalogPath("role.md"))),
+        )
+        required = checkout.project_root / "team/presets/../role.md"
+
+        with pytest.raises(MissingInstalledFileError) as error:
+            validate_installed_inputs(checkout, config, AssetKind.WORKERS, [required])
+
+        assert error.value.catalog_path == Path("workers/role.md")
+
+    def test_ignores_missing_project_owned_input(self, checkout: Checkout) -> None:
+        """A missing local input does not require installation of an unused shared file."""
+        config = HarnessConfig(
+            agents_md=AgentsMdConfig(fragments=(), shared=(CatalogPath("unused.md"),)),
+        )
+        local = checkout.project_root / ".harness/agents.md.d/local.md"
+
+        validate_installed_inputs(checkout, config, AssetKind.AGENTS_MD, [local])
+
+    def test_empty_input_list_skips_missing_selections(self, checkout: Checkout) -> None:
+        """An empty override can remove the generator's last shared input."""
+        config = HarnessConfig(
+            agents_md=AgentsMdConfig(fragments=()),
+            workers=WorkersConfig(shared=(CatalogPath("unused.md"),)),
+        )
+
+        validate_installed_inputs(checkout, config, AssetKind.WORKERS, ())
 
 
 class TestConfiguredSelection:

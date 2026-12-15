@@ -9,6 +9,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from harness_tools.agents_md.operations import render_agents_md
+from harness_tools.catalog import AssetKind, validate_installed_inputs
 from harness_tools.donna import workflows
 from harness_tools.markdown import files as markdown_files
 from harness_tools.mise import MiseTask, tasks_by_tags
@@ -36,12 +37,15 @@ def _duplicate_errors(selection: AgentsMdConfig) -> list[str]:
 
 def _validate_fragments(checkout: Checkout, selection: AgentsMdConfig) -> None:
     errors = _duplicate_errors(selection)
-    catalog_fragments = checkout.harness_root / "catalog/agents.md.d"
-    roots = (
-        Path("agents.md.d"),
-        Path(".harness/agents.md.d"),
-        Path(os.path.relpath(catalog_fragments, checkout.project_root)),
-    )
+    roots = [selection.root]
+    # pylint: disable-next=fixme
+    # TODO: Drop legacy roots when both checkouts use installed AGENTS.md fragments.
+    if not selection.shared:
+        catalog_fragments = checkout.harness_root / "catalog/agents.md.d"
+        catalog_root = Path(os.path.relpath(catalog_fragments, checkout.project_root))
+        roots.append(Path("agents.md.d"))
+        if any(path.is_relative_to(catalog_root) for path in selection.fragments):
+            roots.append(catalog_root)
     accessible = {
         path.relative_to(checkout.project_root)
         for root in roots
@@ -77,12 +81,16 @@ def _validate_fragments(checkout: Checkout, selection: AgentsMdConfig) -> None:
 def generate(checkout: Checkout) -> None:
     """Validate the fragment selection and regenerate AGENTS.md."""
     try:
-        selection = read_config(checkout).agents_md
+        config = read_config(checkout)
     except (OSError, tomllib.TOMLDecodeError) as error:
         raise _validation_failure([f"Cannot read {CONFIG_PATH}: {error}"]) from error
     except ValueError as error:
         raise _validation_failure([str(error)]) from error
 
+    selection = config.agents_md
+    fragments = (checkout.project_root / path for path in selection.fragments)
+    validate_installed_inputs(checkout, config, AssetKind.AGENTS_MD, fragments)
+    validate_installed_inputs(checkout, config, AssetKind.SPECS)
     _validate_fragments(checkout, selection)
     sys.stdout.write(
         f"Validated {len(selection.fragments)} included and "

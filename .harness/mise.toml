@@ -98,7 +98,6 @@ tags = ["agent"]
 description = "Regenerate harness"
 dir = "{{ vars.harness_project_root }}"
 run = [
-  "mise run harness:skills:install",
   "mise run harness:agents.md:generate",
   "mise run harness:codex:generate",
   "mise run harness:codex:roles:generate",
@@ -125,5 +124,6 @@ run = [
   "mise run harness:load",
   "mise run harness:specs:install",
   "mise run harness:workflows:install",
+  "mise run harness:skills:install",
   "mise run harness:generate"
 ]
