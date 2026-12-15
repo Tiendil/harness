@@ -1,4 +1,4 @@
-"""Tests for command failures and lock diagnostics at the CLI boundary."""
+"""Tests for harness operations and diagnostics at the CLI boundary."""
 
 import os
 import sys
@@ -13,6 +13,97 @@ from harness_tools.core import HarnessError, read_toml
 from harness_tools.domain import ProjectPath
 from harness_tools.lock import LOCK_PATH, LockComparison, check_lock, record_lock, recorded_sources
 from harness_tools.project import Checkout, read_config
+
+_CATALOG_CONFIG = """
+[specifications]
+root = "installed/specs"
+specs = ["guide.md"]
+[workflows]
+root = "installed/workflows"
+fragments = ["check.md"]
+[skills]
+root = "installed/skills"
+shared = ["session"]
+[agents_md]
+root = "installed/agents.md.d"
+shared = ["intro.md"]
+fragments = ["installed/agents.md.d/intro.md", "installed/agents.md.d/project.md"]
+[workers]
+root = "installed/workers"
+shared = ["presets/main.toml", "descriptions/main.md", "roles/main.md", "behaviors/common.md"]
+[[workers.role]]
+import = "installed/workers/presets/main.toml"
+"""
+
+
+def _shared_inputs(role: str) -> dict[str, str]:
+    return {
+        "specs/guide.md": f"## Goal of the document\nDescribe the {role}.\n",
+        "workflows/check.md": f"Check the {role}.",
+        "skills/session/SKILL.md": f"Prepare the {role} session.",
+        "agents.md.d/intro.md": f"Use the {role}.\n",
+        "workers/presets/main.toml": (
+            f'name = "{role}"\n'
+            'description = { file = "../descriptions/main.md" }\n'
+            'fragments = ["../roles/main.md", "../behaviors/common.md"]\n'
+        ),
+        "workers/descriptions/main.md": f"The {role}",
+        "workers/roles/main.md": f"Act as {role}.",
+        "workers/behaviors/common.md": f"Follow the {role} rules.",
+    }
+
+
+def _write_inputs(root: Path, inputs: dict[str, str]) -> None:
+    for name, text in inputs.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+def _files(root: Path) -> dict[str, str]:
+    return {
+        path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
+        for path in root.rglob("*")
+        if path.is_file()
+    }
+
+
+@pytest.fixture(name="catalog_checkout")
+def _catalog_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, harness_directory: str) -> Checkout:
+    def discover(project_root: Path) -> Checkout:
+        return Checkout(harness_root=project_root / harness_directory, project_root=project_root)
+
+    project = tmp_path / "project"
+    checkout = discover(project)
+    _write_inputs(
+        project,
+        {
+            ".harness/config.toml": _CATALOG_CONFIG,
+            "installed/agents.md.d/project.md": "Project instructions\n",
+            "installed/skills/session/local.md": "Private notes",
+        },
+    )
+    _write_inputs(checkout.harness_root, {".harness/AGENTS.md.tera": "Template"})
+    _write_inputs(
+        checkout.harness_root / "catalog",
+        {
+            "codex/config.toml": "project_doc_max_bytes = 42\n",
+            "agents.md.d/project.md": "Unselected",
+            **_shared_inputs("editor"),
+        },
+    )
+
+    # Stand in for task discovery, template rendering and Cog expansion.
+    for name, command in (
+        ("mise", 'if [ "$1" = tasks ]; then echo "[]"; else cat installed/agents.md.d/*.md > "$4"; fi'),
+        ("cog", 'cat "$4"'),
+    ):
+        tool = tmp_path / name
+        tool.write_text(f"#!/bin/sh\n{command}\n", encoding="utf-8")
+        tool.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+    monkeypatch.setattr("harness_tools.cli.cli.discover_checkout", discover)
+    return checkout
 
 
 @pytest.fixture(name="recorded_checkout")
@@ -63,7 +154,61 @@ def _worker_checkout(recorded_checkout: Checkout) -> Checkout:
 
 
 class TestMain:
-    """Verify the exit status and diagnostics for harness failures."""
+    """Verify harness commands, their effects and their diagnostics."""
+
+    @pytest.mark.parametrize("harness_directory", ["vendor", "."], ids=["vendored", "self"])
+    def test_catalog_round_trip(
+        self, catalog_checkout: Checkout, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Regenerate from local edits and return only the selected inputs in one operation."""
+        project = catalog_checkout.project_root
+        catalog = catalog_checkout.harness_root / "catalog"
+        installed = project / "installed"
+
+        def run(*args: str) -> int:
+            monkeypatch.setattr(sys, "argv", ["harness_tools", "--project-root", str(project), *args])
+            return main()
+
+        original = _files(catalog)
+        local = _files(installed)
+        assert run("sync", "install") == 0
+        assert _files(installed) == local | _shared_inputs("editor")
+        assert run("lock", "record") == 0
+        assert run("lock", "check") == 0
+        baseline = (project / LOCK_PATH).read_bytes()
+
+        edits = _shared_inputs("writer")
+        _write_inputs(installed, edits)
+        for _ in range(2):
+            assert run("generate", "agents-md") == 0
+            assert run("generate", "codex-config") == 0
+            assert run("generate", "codex-roles") == 0
+            assert (project / "AGENTS.md").read_bytes() == b"Use the writer.\nProject instructions\n"
+            assert read_toml(project / ".codex/config.toml")["project_doc_max_bytes"] == 42
+            assert read_toml(project / ".codex/agents/writer.toml") == {
+                "name": "writer",
+                "description": "The writer",
+                "developer_instructions": "Act as writer.\n\nFollow the writer rules.",
+            }
+            assert _files(installed) == local | edits
+            assert _files(catalog) == original
+
+        assert run("lock", "check") == 1
+        diagnostic = capsys.readouterr().err
+        assert all(
+            f"installed/{name} differs from {catalog.relative_to(project)}/{name}" in diagnostic for name in edits
+        )
+        assert run("sync", "return") == 0
+        assert _files(catalog) == original | edits
+        assert _files(installed) == local | edits
+        assert (project / LOCK_PATH).read_bytes() == baseline
+
+        assert run("lock", "record") == 0
+        synchronized = _files(project)
+        assert run("sync", "install") == 0
+        assert run("sync", "return") == 0
+        assert run("lock", "check") == 0
+        assert _files(project) == synchronized
 
     def test_worker_behavior_edit_reaches_both_roles_and_returns_once(
         self, worker_checkout: Checkout, monkeypatch: pytest.MonkeyPatch
