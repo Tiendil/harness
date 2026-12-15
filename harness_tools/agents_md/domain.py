@@ -11,7 +11,7 @@ from pathlib import Path
 from harness_tools.agents_md.operations import render_agents_md
 from harness_tools.donna import workflows
 from harness_tools.markdown import files as markdown_files
-from harness_tools.mise import agent_tasks
+from harness_tools.mise import MiseTask, tasks_by_tags
 from harness_tools.project import CONFIG_PATH, AgentsMdConfig, Checkout, HarnessConfig, read_config
 from harness_tools.specifications import files as specification_files
 from harness_tools.specifications import metadata as specification_metadata
@@ -118,14 +118,13 @@ def specification_index_lines(checkout: Checkout) -> tuple[str, ...]:
     return tuple(f"- `{specification.path}` — {specification.goal}" for specification in specifications)
 
 
-def mise_index_lines(checkout: Checkout) -> tuple[str, ...]:
-    """List visible agent-tagged tasks in name order."""
-    tasks = list(agent_tasks(checkout.project_root))
-    tasks.sort(key=lambda task: task.name)
-    if not tasks:
-        return ("No mise tasks are tagged `agent` in this repository.",)
+def mise_index_lines(tasks: Iterable[MiseTask], tag: str) -> tuple[str, ...]:
+    """Format the tasks with the requested tag in name order."""
+    selected = sorted(tasks_by_tags(tasks, tag), key=lambda task: task.name)
+    if not selected:
+        return (f"No mise tasks are tagged `{tag}` in this repository.",)
     return tuple(
-        f"- `{shlex.join(['mise', 'run', task.name])}` — {' '.join(task.description.split())}" for task in tasks
+        f"- `{shlex.join(['mise', 'run', task.name])}` — {' '.join(task.description.split())}" for task in selected
     )
 
 

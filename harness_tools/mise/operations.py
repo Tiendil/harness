@@ -2,18 +2,32 @@
 
 import json
 import subprocess  # noqa: S404
+from collections.abc import Iterable
 from pathlib import Path
 from typing import cast
 
 from harness_tools.domain import project_path
-from harness_tools.mise.entities import AgentTask
+from harness_tools.mise.entities import AgentTaskTag, InvalidTaskTagsError, MiseTask
 
 
-def agent_tasks(project_root: Path) -> tuple[AgentTask, ...]:  # noqa: CCR001
-    """List agent-tagged tasks sourced from the target checkout."""
+def _parse_task_tags(name: str, tags: object) -> frozenset[str]:
+    """Read all tags and reject conflicting agent permissions."""
+    if not isinstance(tags, list):
+        raise InvalidTaskTagsError(f"Mise task {name!r} tags must be an array")
+    values = cast(list[object], tags)
+    if not all(isinstance(value, str) for value in values):
+        raise InvalidTaskTagsError(f"Mise task {name!r} tags must be strings")
+    parsed = frozenset(cast(list[str], values))
+    if len(parsed.intersection(AgentTaskTag)) > 1:
+        raise InvalidTaskTagsError(f"Mise task {name!r} cannot have both {' and '.join(AgentTaskTag)} tags")
+    return parsed
+
+
+def project_tasks(project_root: Path) -> tuple[MiseTask, ...]:  # noqa: CCR001
+    """List tasks sourced from the target checkout, including vendored tasks."""
     project_root = project_root.resolve()
     result = subprocess.run(  # noqa: S603, S607
-        ["mise", "tasks", "ls", "--json", "--no-global", "--hidden", "--tag", "agent"],
+        ["mise", "tasks", "ls", "--json", "--no-global", "--hidden"],
         cwd=project_root,
         check=True,
         stdout=subprocess.PIPE,
@@ -37,8 +51,14 @@ def agent_tasks(project_root: Path) -> tuple[AgentTask, ...]:  # noqa: CCR001
         name, description = task.get("name"), task.get("description")
         if not isinstance(name, str) or not isinstance(description, str):
             raise ValueError("Mise task name and description must be strings")
-        tasks.append(AgentTask(name, description, project_path(project_root, source_path)))
+        tags = _parse_task_tags(name, task.get("tags"))
+        tasks.append(MiseTask(name, description, project_path(project_root, source_path), tags))
     return tuple(tasks)
+
+
+def tasks_by_tags(tasks: Iterable[MiseTask], *tags: str) -> tuple[MiseTask, ...]:
+    """Select tasks with any requested tag, preserving their input order."""
+    return tuple(task for task in tasks if not task.tags.isdisjoint(tags))
 
 
 def apply_dotfile(project_root: Path, destination: Path) -> None:

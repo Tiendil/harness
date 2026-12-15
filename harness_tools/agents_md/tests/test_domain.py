@@ -14,6 +14,8 @@ from harness_tools.agents_md import (
     mise_index_lines,
     specification_index_lines,
 )
+from harness_tools.domain import ProjectPath
+from harness_tools.mise import MiseTask
 from harness_tools.project import AgentsMdConfig, Checkout, HarnessConfig, SpecificationsConfig
 
 _PROJECT_CONFIG = ".harness/config.toml"
@@ -139,25 +141,34 @@ class TestSpecificationIndexLines:
 
 
 class TestMiseIndexLines:
-    """Verify the formatted index of agent tasks."""
+    """Verify a single list of tasks selected by the caller."""
 
-    def test_sorts_tasks_and_normalizes_description(
-        self, checkout: Checkout, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Keep task metadata in name order with normalized whitespace."""
+    def test_sorts_matching_tasks_and_normalizes_descriptions(self) -> None:
+        """Only include task lines for the requested tag."""
+        source = ProjectPath("mise.toml")
         tasks = [
-            {"name": "last", "description": "Last   task", "source": "mise.toml"},
-            {"name": "first", "description": "First\n task", "source": "mise.toml"},
+            MiseTask("return", "Return   specs", source, frozenset({"agent-ask"})),
+            MiseTask("test", "Run   tests", source, frozenset({"agent", "ci"})),
+            MiseTask("load", "Update harness", source, frozenset({"agent-ask"})),
+            MiseTask("check", "Check\n lock", source, frozenset({"agent"})),
         ]
-        _use_command(tmp_path, monkeypatch, "mise", f"printf '%s\\n' {shlex.quote(json.dumps(tasks))}")
 
-        assert mise_index_lines(checkout) == ("- `mise run first` — First task", "- `mise run last` — Last task")
+        assert mise_index_lines(iter(tasks), "agent") == (
+            "- `mise run check` — Check lock",
+            "- `mise run test` — Run tests",
+        )
+        assert mise_index_lines(tasks, "agent-ask") == (
+            "- `mise run load` — Update harness",
+            "- `mise run return` — Return specs",
+        )
+        assert mise_index_lines(tasks, "ci") == ("- `mise run test` — Run tests",)
 
-    def test_empty_index(self, checkout: Checkout, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Describe the absence of agent-tagged tasks."""
-        _use_command(tmp_path, monkeypatch, "mise", "printf '%s\\n' '[]'")
+    def test_no_matching_tasks(self) -> None:
+        """Name the requested tag when no matching tasks exist."""
+        task = MiseTask("load", "Update harness", ProjectPath("mise.toml"), frozenset({"agent-ask"}))
 
-        assert mise_index_lines(checkout) == ("No mise tasks are tagged `agent` in this repository.",)
+        assert mise_index_lines([task], "agent") == ("No mise tasks are tagged `agent` in this repository.",)
+        assert mise_index_lines([], "agent-ask") == ("No mise tasks are tagged `agent-ask` in this repository.",)
 
 
 class TestDonnaIndexLines:

@@ -223,26 +223,46 @@ You MUST run all listed tools on the host machine unless explicitly instructed t
 
 ### `mise`
 
-Use mise to discover and run project tasks. Project tasks tagged `agent` are available to agents, subject to all other project instructions and task-specific restrictions.
+Use mise to discover and run project tasks.
+All project instructions and task-specific restrictions apply.
 
-You MUST ask the developer for permission before running any other mise task or directly invoking any project script.
-Approved tasks and authorized workflows may run their configured scripts and child tasks; this does not authorize invoking those internals directly or bypassing this rule through a generic runner.
-Adding the `agent` tag to any other task requires developer approval.
+The following mise task tags define when agents may run a task.
 
-Run `mise tasks ls --no-global --hidden --tag agent` to inspect tagged task metadata.
+- `agent` — You MAY run the task within the scope of your assignment.
+- `agent-ask` — You MAY propose the task and MUST have explicit developer permission to run it.
+
+You MUST also have explicit developer permission to run any other mise task or directly invoke a project script.
+An explicit request from the developer counts as permission.
+Do not ask again if the developer has already authorized the operation.
+Permission covers only the requested operation.
+
+Approved tasks and authorized workflows may run their configured scripts and child tasks.
+This does not authorize invoking those internals directly or bypassing this rule through a generic runner.
+Adding either tag to a task requires developer approval.
+A task MUST NOT have both tags.
+
+Run `mise tasks ls --json --no-global --hidden --tag agent --tag agent-ask` to inspect task tags and sources.
 Pass task arguments after `--`, for example `mise run <task> -- <arguments>`.
 
-The following tasks are available to agents. This list includes task definitions within this repository and its vendored files:
+Both lists include tasks defined in this repository and its vendored files.
+
+#### Tasks tagged `agent`
 
 - `mise run harness:agents.md:generate` — Regenerate AGENTS.md
 - `mise run harness:generate` — Regenerate harness
-- `mise run harness:load` — Update shared harness
 - `mise run harness:lock:check` — Check for unapplied harness source changes
 - `mise run harness:skills:install` — Install shared harness skills
 - `mise run harness:specs:install` — Install selected shared harness specifications
 - `mise run harness:tools:build` — Build the harness tools development container image
 - `mise run harness:tools:run` — Run a command in the harness tools development container
 - `mise run test:harness-tools` — Run harness tools tests
+
+#### Tasks tagged `agent-ask`
+
+- `mise run harness:initialize` — Initialize harness
+- `mise run harness:load` — Update shared harness
+- `mise run harness:lock:record` — Record applied harness source hashes
+- `mise run harness:specs:return` — Copy imported specifications and workflow fragments back to the shared catalog
 
 ### `donna`
 

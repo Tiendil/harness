@@ -1,7 +1,9 @@
 """Tests for lock input discovery, recording, and comparison."""
 
 import hashlib
+import json
 import os
+import shlex
 from pathlib import Path
 
 import pytest
@@ -44,6 +46,26 @@ def _checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Checkout:
 
 class TestBuildLock:
     """Verify which paths and contents the lock covers."""
+
+    def test_includes_only_agent_task_sources(self, checkout: Checkout, tmp_path: Path) -> None:
+        """Track both permission groups without adding unrelated task files."""
+        tasks = [
+            {"name": "check", "description": "Check", "source": "check.toml", "tags": ["agent"]},
+            {"name": "load", "description": "Load", "source": "load.toml", "tags": ["ci", "agent-ask"]},
+            {"name": "ci", "description": "Build", "source": "ci.toml", "tags": ["ci"]},
+            {"name": "plain", "description": "Plain", "source": "plain.toml", "tags": []},
+        ]
+        for source in ("check.toml", "load.toml", "ci.toml", "plain.toml"):
+            (checkout.project_root / source).write_text("# Task source\n", encoding="utf-8")
+        payload = shlex.quote(json.dumps(tasks))
+        (tmp_path / "mise").write_text(f"#!/bin/sh\nprintf '%s\\n' {payload}\n", encoding="utf-8")
+
+        lock = build_lock(checkout)
+
+        assert ProjectPath("check.toml") in lock.files
+        assert ProjectPath("load.toml") in lock.files
+        assert ProjectPath("ci.toml") not in lock.files
+        assert ProjectPath("plain.toml") not in lock.files
 
     def test_hashes_catalog_source_and_installed_copy(self, checkout: Checkout) -> None:
         """Track both sides of each installed file."""

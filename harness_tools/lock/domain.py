@@ -6,7 +6,7 @@ from harness_tools.codex import input_paths as codex_inputs
 from harness_tools.domain import ProjectPath, project_path
 from harness_tools.lock.entities import LOCK_PATH, HarnessLock, LockComparison, Sha256Digest
 from harness_tools.lock.operations import hash_file, package_sources, read_lock, write_lock
-from harness_tools.mise import agent_tasks
+from harness_tools.mise import AgentTaskTag, project_tasks, tasks_by_tags
 from harness_tools.project import CONFIG_PATH, Checkout, read_config
 
 
@@ -41,7 +41,8 @@ def build_lock(checkout: Checkout) -> HarnessLock:
         path = project_root / name
         if path.is_file():
             sources.add(path)
-    sources.update(project_root / task.source for task in agent_tasks(project_root))
+    agent_tasks = tasks_by_tags(project_tasks(project_root), *AgentTaskTag)
+    sources.update(project_root / task.source for task in agent_tasks)
 
     hashes = {project_path(project_root, path): hash_file(path) for path in sorted(sources)}
     _validate_catalog(checkout, installed_files, hashes)

@@ -10,7 +10,7 @@ variants = [
 ]
 
 [tasks."harness:load"]
-tags = ["agent"]
+tags = ["agent-ask"]
 description = "Update shared harness"
 dir = "{{ vars.harness_project_root }}"
 run = '''
@@ -47,6 +47,7 @@ dir = "{{ vars.harness_project_root }}"
 run = "mise run harness:tools -- sync install workflows"
 
 [tasks."harness:specs:return"]
+tags = ["agent-ask"]
 description = "Copy imported specifications and workflow fragments back to the shared catalog"
 dir = "{{ vars.harness_project_root }}"
 run = "mise run harness:tools -- sync return"
@@ -111,11 +112,13 @@ dir = "{{ vars.harness_project_root }}"
 run = "mise run harness:tools -- lock check"
 
 [tasks."harness:lock:record"]
+tags = ["agent-ask"]
 description = "Record applied harness source hashes"
 dir = "{{ vars.harness_project_root }}"
 run = "mise run harness:tools -- lock record"
 
 [tasks."harness:initialize"]
+tags = ["agent-ask"]
 description = "Initialize harness"
 dir = "{{ vars.harness_project_root }}"
 run = [
