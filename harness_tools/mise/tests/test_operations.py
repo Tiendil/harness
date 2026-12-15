@@ -33,7 +33,7 @@ class TestParseTaskTags:
     )
     def test_rejects_invalid_tags(self, tags: object, message: str) -> None:
         """Require string tags and reject conflicting agent permissions."""
-        name = "harness:specs:return"
+        name = "harness:return"
         with pytest.raises(InvalidTaskTagsError, match=f"task {name!r} {message}"):
             _parse_task_tags(name, tags)
 

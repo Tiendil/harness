@@ -46,9 +46,9 @@ description = "Install selected shared harness workflow fragments"
 dir = "{{ vars.harness_project_root }}"
 run = "mise run harness:tools -- sync install workflows"
 
-[tasks."harness:specs:return"]
+[tasks."harness:return"]
 tags = ["agent-ask"]
-description = "Copy imported specifications and workflow fragments back to the shared catalog"
+description = "Copy project edits back to the shared catalog for all configured files or a requested subset"
 dir = "{{ vars.harness_project_root }}"
 run = "mise run harness:tools -- sync return"
 

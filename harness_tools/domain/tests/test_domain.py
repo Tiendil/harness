@@ -1,10 +1,28 @@
-"""Tests for target checkout paths."""
+"""Tests for target checkout paths and shared file hashes."""
 
+import hashlib
 from pathlib import Path
 
 import pytest
 
-from harness_tools.domain import project_path
+from harness_tools.domain import Sha256Digest, hash_file, project_path
+
+
+class TestHashFile:
+    """Verify the digest used by the manifest and catalog synchronization."""
+
+    def test_hashes_file_bytes(self, tmp_path: Path) -> None:
+        """Hash bytes without decoding or trimming them."""
+        path = tmp_path / "input"
+        content = b"\x00\xff\n"
+        path.write_bytes(content)
+
+        assert hash_file(path) == Sha256Digest(hashlib.sha256(content).hexdigest())
+
+    def test_missing_input(self, tmp_path: Path) -> None:
+        """Report a source file that was removed."""
+        with pytest.raises(FileNotFoundError):
+            hash_file(tmp_path / "missing")
 
 
 class TestProjectPath:

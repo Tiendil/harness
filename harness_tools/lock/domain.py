@@ -7,10 +7,10 @@ from harness_tools.agents_md import input_paths as agents_md_inputs
 from harness_tools.catalog import CatalogFileMapping, file_pairs
 from harness_tools.codex import input_paths as codex_inputs
 from harness_tools.core import HarnessError
-from harness_tools.domain import ProjectPath, Sha256Digest, project_path
+from harness_tools.domain import ProjectPath, Sha256Digest, hash_file, project_path
 from harness_tools.lock.entities import CatalogDrift, HarnessLock, LockComparison, SourceInventory
 from harness_tools.lock.errors import CatalogDriftError
-from harness_tools.lock.operations import hash_file, package_sources, read_lock, write_lock
+from harness_tools.lock.operations import package_sources, read_lock, write_lock
 from harness_tools.mise import AgentTaskTag, project_tasks, tasks_by_tags
 from harness_tools.project import CONFIG_PATH, LOCK_PATH, Checkout, read_config
 

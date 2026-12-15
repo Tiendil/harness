@@ -1,6 +1,5 @@
-"""Hash source files and store harness lock records."""
+"""Discover package sources and store harness lock records."""
 
-import hashlib
 import json
 import re
 from pathlib import Path, PurePosixPath
@@ -19,12 +18,6 @@ def package_sources(harness_root: Path) -> tuple[Path, ...]:
     """List the Python sources used by the vendored runtime."""
     package = harness_root / "harness_tools"
     return tuple(path for path in find_files(package, "*.py") if "tests" not in path.relative_to(package).parts)
-
-
-def hash_file(path: Path) -> Sha256Digest:
-    """Hash a single source file with SHA-256."""
-    with path.open("rb") as source:
-        return Sha256Digest(hashlib.file_digest(source, "sha256").hexdigest())
 
 
 def _parse_file_path(name: str) -> ProjectPath:

@@ -1,6 +1,7 @@
 """Tests for selecting and synchronizing catalog files."""
 
 import hashlib
+import os
 from pathlib import Path
 
 import pytest
@@ -10,21 +11,26 @@ from harness_tools.catalog import (
     CatalogFileMapping,
     CopyDirection,
     file_pairs,
+    restore_deleted,
     sync_catalog,
     validate_installed_inputs,
 )
 from harness_tools.catalog.domain import (
     _configured_selection,
     _installed_directory,
+    _is_selected_directory,
+    _needs_copy,
+    _requested_pairs,
     _validate_file,
     _validate_mappings,
     _validate_pair,
     _validate_presence,
+    _validate_restoration,
     catalog_selections,
 )
 from harness_tools.catalog.entities import CatalogCollectionMapping
 from harness_tools.catalog.errors import InvalidCatalogMappingError, MissingInstalledFileError
-from harness_tools.domain import Sha256Digest
+from harness_tools.domain import Sha256Digest, hash_file
 from harness_tools.project import (
     AgentsMdConfig,
     CatalogPath,
@@ -38,6 +44,8 @@ from harness_tools.project import (
 )
 
 _AGENTS_CONFIG = "[agents_md]\nfragments = []\n"
+_EMPTY_CONFIG = HarnessConfig(agents_md=AgentsMdConfig(fragments=()))
+_ORIGINAL = Sha256Digest(hashlib.sha256(b"Original").hexdigest())
 
 
 @pytest.fixture(name="checkout")
@@ -45,6 +53,10 @@ def _checkout(tmp_path: Path) -> Checkout:
     project = tmp_path / "project"
     (project / ".harness").mkdir(parents=True)
     return Checkout(harness_root=project / "vendor", project_root=project)
+
+
+def _file_contents(checkout: Checkout) -> dict[Path, bytes]:
+    return {path: path.read_bytes() for path in checkout.project_root.rglob("*") if path.is_file()}
 
 
 class TestCatalogSelections:
@@ -191,20 +203,6 @@ class TestFilePairs:
 
         assert not (root / "version.lock").exists()
 
-    def test_limits_mapping_to_requested_collections(self, checkout: Checkout) -> None:
-        """Leave other shared selections outside a scoped synchronization."""
-        config = HarnessConfig(
-            agents_md=AgentsMdConfig(fragments=(), shared=(CatalogPath("shared.md"),)),
-            skills=SkillsConfig(shared=(CatalogPath("session/SKILL.md"),)),
-        )
-
-        assert file_pairs(checkout, config, {}, (AssetKind.SKILLS,)) == (
-            CatalogFileMapping(
-                checkout.harness_root / "catalog/skills/session/SKILL.md",
-                checkout.project_root / ".agents/skills/session/SKILL.md",
-            ),
-        )
-
     def test_deduplicates_overlapping_skill_selections(self, checkout: Checkout) -> None:
         """Enumerate nested files once when selections overlap."""
         skill = checkout.harness_root / "catalog/skills/session"
@@ -317,8 +315,327 @@ class TestValidatePresence:
             _validate_presence(pair, {pair.source: digest, pair.installed: digest})
 
 
+class TestNeedsCopy:
+    """Verify which side can be copied without discarding changes."""
+
+    @pytest.mark.parametrize("direction", list(CopyDirection))
+    @pytest.mark.parametrize("paired", [True, False])
+    def test_equal_contents(self, tmp_path: Path, direction: CopyDirection, paired: bool) -> None:
+        """Matching edits need no copy even when both differ from the lock."""
+        pair = CatalogFileMapping(tmp_path / "catalog", tmp_path / "installed")
+        pair.source.write_bytes(b"Identical")
+        pair.installed.write_bytes(b"Identical")
+        recorded = {pair.source: _ORIGINAL, pair.installed: _ORIGINAL} if paired else {}
+
+        assert not _needs_copy(pair, direction, recorded)
+
+    @pytest.mark.parametrize(
+        ("direction", "present"),
+        [(CopyDirection.INSTALL, "catalog"), (CopyDirection.RETURN, "installed")],
+    )
+    def test_first_copy(self, tmp_path: Path, direction: CopyDirection, present: str) -> None:
+        """Create a missing destination on first use and do nothing in the reverse direction."""
+        pair = CatalogFileMapping(tmp_path / "catalog", tmp_path / "installed")
+        (tmp_path / present).write_bytes(b"New")
+
+        for operation in CopyDirection:
+            assert _needs_copy(pair, operation, {}) == (operation == direction)
+
+    @pytest.mark.parametrize(
+        ("direction", "edited"),
+        [(CopyDirection.INSTALL, "catalog"), (CopyDirection.RETURN, "installed")],
+    )
+    def test_only_the_source_changed(self, tmp_path: Path, direction: CopyDirection, edited: str) -> None:
+        """A changed source can replace a destination at the baseline."""
+        pair = CatalogFileMapping(tmp_path / "catalog", tmp_path / "installed")
+        pair.source.write_bytes(b"Original")
+        pair.installed.write_bytes(b"Original")
+        (tmp_path / edited).write_bytes(b"Edited")
+
+        assert _needs_copy(pair, direction, {pair.source: _ORIGINAL, pair.installed: _ORIGINAL})
+
+    @pytest.mark.parametrize("direction", list(CopyDirection))
+    @pytest.mark.parametrize("recorded", [(), ("installed",), ("catalog",), ("catalog", "installed")])
+    def test_differing_files_without_a_baseline(
+        self, tmp_path: Path, direction: CopyDirection, recorded: tuple[str, ...]
+    ) -> None:
+        """Neither an unpaired path nor differing recorded hashes permit an overwrite."""
+        pair = CatalogFileMapping(tmp_path / "catalog", tmp_path / "installed")
+        pair.source.write_bytes(b"Original")
+        pair.installed.write_bytes(b"Local")
+        hashes = {tmp_path / name: hash_file(tmp_path / name) for name in recorded}
+
+        with pytest.raises(InvalidCatalogMappingError) as error:
+            _needs_copy(pair, direction, hashes)
+
+        assert "baseline" in str(error.value).lower()
+        assert str(pair.source) in str(error.value)
+        assert str(pair.installed) in str(error.value)
+
+
+class TestIsSelectedDirectory:
+    """Verify requests for directories without any current file pairs."""
+
+    def test_known_collection(self, tmp_path: Path) -> None:
+        """A collection can be requested before it has shared entries."""
+        assert _is_selected_directory(tmp_path, Path("skills"), _EMPTY_CONFIG)
+
+    @pytest.mark.parametrize(
+        ("artifact", "selected"),
+        [
+            ("skills/session/docs", True),
+            ("skills/session", True),
+            ("skills/session/docs/empty", True),
+            ("skills/session/docs/empty/..", False),
+            ("skills/session/docs/link", False),
+            ("skills/session/docs/local", False),
+            ("skills/session/other", False),
+            ("unknown", False),
+        ],
+    )
+    def test_empty_directory_scope(self, tmp_path: Path, artifact: str, selected: bool) -> None:
+        """Accept selected directories, their ancestors and their catalog subdirectories."""
+        config = HarnessConfig(
+            agents_md=AgentsMdConfig(fragments=()),
+            skills=SkillsConfig(shared=(CatalogPath("session/docs"),)),
+        )
+        (tmp_path / "skills/session/docs/empty").mkdir(parents=True)
+        (tmp_path / "skills/session/docs/link").symlink_to(tmp_path, target_is_directory=True)
+        (tmp_path / "skills/session/other").mkdir()
+
+        assert _is_selected_directory(tmp_path, Path(artifact), config) == selected
+
+
+class TestRequestedPairs:
+    """Verify the union of catalog-relative file, directory, and collection requests."""
+
+    def test_defaults_to_the_whole_selection(self, tmp_path: Path) -> None:
+        """Keep all pairs when the command lists no artifacts."""
+        pair = CatalogFileMapping(tmp_path / "specs/shared.md", tmp_path / "installed/shared.md")
+
+        assert _requested_pairs(tmp_path, (pair,), (), _EMPTY_CONFIG) == (pair,)
+
+    def test_skips_an_empty_collection(self, tmp_path: Path) -> None:
+        """Initialization can request a known collection with no configured files."""
+        assert not _requested_pairs(tmp_path, (), (Path("workflows"),), _EMPTY_CONFIG)
+
+    def test_unions_overlapping_requests(self, tmp_path: Path) -> None:
+        """Include only matched files, once each, even under overlapping requests."""
+        pairs = tuple(
+            CatalogFileMapping(tmp_path / name, tmp_path / "installed" / name)
+            for name in ("skills/session/SKILL.md", "specs/meta/file.md", "specs/extra.md", "specs/other.md")
+        )
+        artifacts = (Path("skills"), Path("specs/meta"), Path("specs/meta/file.md"), Path("specs/extra.md"))
+
+        assert _requested_pairs(tmp_path, pairs, artifacts, _EMPTY_CONFIG) == pairs[:3]
+
+    @pytest.mark.parametrize("artifact", [".", "/specs/file", "specs/../specs/file", "unknown", "specs/other"])
+    def test_rejects_invalid_or_unselected_paths(self, tmp_path: Path, artifact: str) -> None:
+        """One valid request cannot authorize another path."""
+        pair = CatalogFileMapping(tmp_path / "specs/file", tmp_path / "installed/file")
+
+        with pytest.raises(InvalidCatalogMappingError):
+            _requested_pairs(tmp_path, (pair,), (Path("specs/file"), Path(artifact)), _EMPTY_CONFIG)
+
+
+class TestValidateRestoration:
+    """Verify that restoration requires a deleted catalog file and a surviving paired copy."""
+
+    @pytest.mark.parametrize("content", [b"Original", b"Edited"])
+    def test_accepts_a_surviving_copy(self, tmp_path: Path, content: bytes) -> None:
+        """A project edit can be restored just like an unchanged copy."""
+        pair = CatalogFileMapping(tmp_path / "catalog", tmp_path / "installed")
+        pair.installed.write_bytes(content)
+
+        _validate_restoration(pair, {pair.source: _ORIGINAL, pair.installed: _ORIGINAL})
+
+        assert not pair.source.exists()
+        assert pair.installed.read_bytes() == content
+
+    @pytest.mark.parametrize(
+        ("present", "paired"),
+        [(("installed",), False), (("catalog", "installed"), True), (("catalog",), True), ((), True)],
+    )
+    def test_rejects_ineligible_pairs(self, tmp_path: Path, present: tuple[str, ...], paired: bool) -> None:
+        """A missing baseline, existing catalog file, or missing copy prevents restoration."""
+        pair = CatalogFileMapping(tmp_path / "catalog", tmp_path / "installed")
+        for name in present:
+            (tmp_path / name).write_bytes(b"Original")
+        recorded = {pair.source: _ORIGINAL, pair.installed: _ORIGINAL} if paired else {}
+
+        with pytest.raises(InvalidCatalogMappingError) as error:
+            _validate_restoration(pair, recorded)
+
+        assert str(pair.source) in str(error.value)
+        assert str(pair.installed) in str(error.value)
+
+
+class TestRestoreDeleted:
+    """Verify that only named files with deleted catalog counterparts can be restored."""
+
+    def test_requires_an_explicit_file(self, checkout: Checkout) -> None:
+        """A missing file list must not authorize the entire selection."""
+        with pytest.raises(InvalidCatalogMappingError, match="--restore-deleted"):
+            restore_deleted(checkout, (), {})
+
+    def test_restores_only_requested_pairs(self, checkout: Checkout) -> None:
+        """A directory selection can retain two deleted files without authorizing both."""
+        config = _AGENTS_CONFIG + '[skills]\nshared = ["session"]\n'
+        (checkout.project_root / ".harness/config.toml").write_text(config, encoding="utf-8")
+        catalog = checkout.harness_root / "catalog/skills/session"
+        installed = checkout.project_root / ".agents/skills/session"
+        installed.mkdir(parents=True)
+        recorded = {}
+        for name in ("guide.md", "other.md"):
+            (installed / name).write_bytes(b"Local edit")
+            recorded[catalog / name] = recorded[installed / name] = _ORIGINAL
+
+        restore_deleted(checkout, (Path("skills/session/guide.md"),), recorded)
+
+        assert (catalog / "guide.md").read_bytes() == b"Local edit"
+        assert not (catalog / "other.md").exists()
+
+    @pytest.mark.parametrize(
+        "invalid",
+        [
+            "specs",
+            "specs/shared",
+            "specs/shared/../shared/file.md",
+            "specs/shared/local.md",
+            "specs/new.md",
+            "specs/current.md",
+            "specs/missing.md",
+        ],
+    )
+    def test_rejects_mixed_request_without_restoring_any_file(self, checkout: Checkout, invalid: str) -> None:
+        """One ineligible argument must block restoration of an eligible catalog file."""
+        config = _AGENTS_CONFIG + '[specifications]\nspecs = ["shared", "new.md", "current.md", "missing.md"]\n'
+        (checkout.project_root / ".harness/config.toml").write_text(config, encoding="utf-8")
+        catalog = checkout.harness_root / "catalog/specs"
+        target = checkout.project_root / "specs"
+        catalog.mkdir(parents=True)
+        (target / "shared").mkdir(parents=True)
+        (catalog / "current.md").write_bytes(b"Existing")
+        for name in ("shared/file.md", "shared/local.md", "new.md", "current.md"):
+            (target / name).write_bytes(b"Local")
+        recorded = {
+            directory / name: _ORIGINAL
+            for directory in (catalog, target)
+            for name in ("shared/file.md", "current.md", "missing.md")
+        }
+        before = _file_contents(checkout)
+
+        with pytest.raises(InvalidCatalogMappingError) as error:
+            restore_deleted(checkout, (Path("specs/shared/file.md"), Path(invalid)), recorded)
+
+        assert invalid in str(error.value)
+        assert _file_contents(checkout) == before
+
+
 class TestSyncCatalog:
     """Verify the selected synchronization direction and files."""
+
+    @pytest.fixture(name="unpublished_skills")
+    def _unpublished_skills(self, checkout: Checkout) -> Checkout:
+        config = _AGENTS_CONFIG + '[skills]\nshared = ["session", "guide.md"]\n'
+        (checkout.project_root / ".harness/config.toml").write_text(config, encoding="utf-8")
+        installed = checkout.project_root / ".agents/skills"
+        (installed / "session").mkdir(parents=True)
+        (installed / "session/local.md").write_bytes(b"Project only")
+        (installed / "guide.md").write_bytes(b"New shared guide")
+        return checkout
+
+    def test_return_includes_a_selected_empty_directory(self, unpublished_skills: Checkout) -> None:
+        """A directory with no shared files leaves another valid request unaffected."""
+        artifacts = (Path("skills/guide.md"), Path("skills/session"))
+
+        sync_catalog(unpublished_skills, CopyDirection.RETURN, artifacts, {})
+
+        catalog = unpublished_skills.harness_root / "catalog/skills"
+        assert (catalog / "guide.md").read_bytes() == b"New shared guide"
+        assert not (catalog / "session/local.md").exists()
+
+    def test_return_rejects_a_local_file_under_a_selected_directory(self, unpublished_skills: Checkout) -> None:
+        """Requesting a project-owned file must not publish it or another selected file."""
+        artifacts = (Path("skills/guide.md"), Path("skills/session/local.md"))
+        before = _file_contents(unpublished_skills)
+
+        with pytest.raises(InvalidCatalogMappingError, match=r"session/local\.md"):
+            sync_catalog(unpublished_skills, CopyDirection.RETURN, artifacts, {})
+
+        assert _file_contents(unpublished_skills) == before
+
+    @pytest.mark.parametrize("direction", list(CopyDirection))
+    def test_leaves_identical_files_untouched(self, checkout: Checkout, direction: CopyDirection) -> None:
+        """Skip metadata updates when the bytes already match."""
+        config = _AGENTS_CONFIG + '[specifications]\nspecs = ["shared.md"]\n'
+        (checkout.project_root / ".harness/config.toml").write_text(config, encoding="utf-8")
+        source = checkout.harness_root / "catalog/specs/shared.md"
+        installed = checkout.project_root / "specs/shared.md"
+        for timestamp, path in enumerate((source, installed), start=1):
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b"Identical")
+            os.utime(path, (timestamp, timestamp))
+
+        sync_catalog(checkout, direction, (), {})
+
+        assert source.stat().st_mtime == 1
+        assert installed.stat().st_mtime == 2
+
+    @pytest.mark.parametrize("direction", list(CopyDirection))
+    def test_reports_all_conflicts_before_writing(self, checkout: Checkout, direction: CopyDirection) -> None:
+        """Keep a safe update pending if a destination changed or both sides diverged."""
+        config = _AGENTS_CONFIG + (
+            '[specifications]\nspecs = ["safe.md", "destination.md", "both.md", "new.md", "missing.md"]\n'
+        )
+        (checkout.project_root / ".harness/config.toml").write_text(config, encoding="utf-8")
+        catalog = checkout.harness_root / "catalog/specs"
+        target = checkout.project_root / "specs"
+        source, destination = (catalog, target) if direction == CopyDirection.INSTALL else (target, catalog)
+        recorded = {}
+        for directory in (source, destination):
+            directory.mkdir(parents=True)
+            for name in ("safe.md", "destination.md", "both.md"):
+                (directory / name).write_bytes(b"Original")
+                recorded[directory / name] = _ORIGINAL
+        (source / "safe.md").write_bytes(b"Safe update")
+        (destination / "destination.md").write_bytes(b"Newer edit")
+        (source / "both.md").write_bytes(b"One")
+        (destination / "both.md").write_bytes(b"Two")
+        (source / "new.md").write_bytes(b"Incoming")
+        (destination / "new.md").write_bytes(b"Existing")
+        before = _file_contents(checkout)
+
+        with pytest.raises(InvalidCatalogMappingError) as error:
+            sync_catalog(checkout, direction, (), recorded)
+
+        diagnostic = str(error.value)
+        reason = "The installed copy changed" if direction == CopyDirection.INSTALL else "The catalog file changed"
+        assert reason in diagnostic
+        assert "Both the catalog file and the installed copy changed" in diagnostic
+        assert "baseline" in diagnostic
+        for name in ("destination.md", "both.md", "new.md", "missing.md"):
+            assert str(catalog / name) in diagnostic
+            assert str(target / name) in diagnostic
+        assert _file_contents(checkout) == before
+
+    @pytest.mark.parametrize("direction", list(CopyDirection))
+    def test_rejects_a_deleted_target(self, checkout: Checkout, direction: CopyDirection) -> None:
+        """Never silently undo a target deletion or propagate it to the catalog."""
+        config = _AGENTS_CONFIG + '[specifications]\nspecs = ["shared.md"]\n'
+        (checkout.project_root / ".harness/config.toml").write_text(config, encoding="utf-8")
+        source = checkout.harness_root / "catalog/specs/shared.md"
+        source.parent.mkdir(parents=True)
+        source.write_bytes(b"Original")
+        installed = checkout.project_root / "specs/shared.md"
+
+        with pytest.raises(InvalidCatalogMappingError) as error:
+            sync_catalog(checkout, direction, (), {source: _ORIGINAL, installed: _ORIGINAL})
+
+        assert str(source) in str(error.value)
+        assert str(installed) in str(error.value)
+        assert source.read_bytes() == b"Original"
+        assert not installed.exists()
 
     @pytest.mark.parametrize(
         ("kind", "selection"),
@@ -349,7 +666,7 @@ class TestSyncCatalog:
         local.write_bytes(b"Local entry")
         installed = target / "nested/shared.md"
 
-        sync_catalog(checkout, CopyDirection.INSTALL, (kind,), {})
+        sync_catalog(checkout, CopyDirection.INSTALL, (Path(kind),), {})
 
         assert installed.read_bytes() == b"Shared entry"
         assert not (target / "unselected.md").exists()
@@ -357,7 +674,7 @@ class TestSyncCatalog:
         baseline = Sha256Digest(hashlib.sha256(b"Shared entry").hexdigest())
         installed.write_bytes(b"Edited entry")
 
-        sync_catalog(checkout, CopyDirection.RETURN, (kind,), {shared: baseline, installed: baseline})
+        sync_catalog(checkout, CopyDirection.RETURN, (Path(kind),), {shared: baseline, installed: baseline})
 
         assert shared.read_bytes() == b"Edited entry"
         assert (source / "unselected.md").read_bytes() == b"Unselected"
@@ -372,7 +689,7 @@ class TestSyncCatalog:
         (installed / "guide.md").write_bytes(b"Shared guide")
         (installed / "local.md").write_bytes(b"Local file")
 
-        sync_catalog(checkout, CopyDirection.RETURN, (AssetKind.SKILLS,), {})
+        sync_catalog(checkout, CopyDirection.RETURN, (Path(AssetKind.SKILLS),), {})
 
         source = checkout.harness_root / "catalog/skills/session"
         assert (source / "guide.md").read_bytes() == b"Shared guide"
@@ -390,14 +707,14 @@ class TestSyncCatalog:
         digest = Sha256Digest(hashlib.sha256(b"Previous entry").hexdigest())
 
         with pytest.raises(InvalidCatalogMappingError, match=r"guide\.md"):
-            sync_catalog(checkout, direction, (AssetKind.SKILLS,), {source: digest, installed: digest})
+            sync_catalog(checkout, direction, (Path(AssetKind.SKILLS),), {source: digest, installed: digest})
 
         assert not source.exists()
         assert installed.read_bytes() == b"Edited entry"
 
-    @pytest.mark.parametrize("kinds", [(AssetKind.SPECS,), (AssetKind.SPECS, AssetKind.WORKFLOWS)])
+    @pytest.mark.parametrize("artifacts", [(Path("specs"),), (Path("specs"), Path("workflows"))])
     def test_rejects_conflicting_destinations_before_installation(
-        self, checkout: Checkout, kinds: tuple[AssetKind, ...]
+        self, checkout: Checkout, artifacts: tuple[Path, ...]
     ) -> None:
         """Check all configured destinations even when only one collection is requested."""
         config = (
@@ -411,7 +728,7 @@ class TestSyncCatalog:
             path.write_text(filename, encoding="utf-8")
 
         with pytest.raises(InvalidCatalogMappingError, match=r"conflict\.md"):
-            sync_catalog(checkout, CopyDirection.INSTALL, kinds, {})
+            sync_catalog(checkout, CopyDirection.INSTALL, artifacts, {})
 
         assert not (checkout.project_root / "common/first.md").exists()
         assert not (checkout.project_root / "common/conflict.md").exists()
@@ -430,7 +747,7 @@ class TestSyncCatalog:
         link.symlink_to("missing", target_is_directory=True)
 
         with pytest.raises(InvalidCatalogMappingError, match="linked"):
-            sync_catalog(checkout, CopyDirection.INSTALL, (AssetKind.SPECS,), {})
+            sync_catalog(checkout, CopyDirection.INSTALL, (Path(AssetKind.SPECS),), {})
 
         assert not (target / "first.md").exists()
         assert link.readlink() == Path("missing")
@@ -445,6 +762,6 @@ class TestSyncCatalog:
         source.write_bytes(b"Shared entry")
 
         with pytest.raises(InvalidCatalogMappingError, match=r"selected\.md"):
-            sync_catalog(checkout, CopyDirection.INSTALL, (AssetKind.SPECS,), {})
+            sync_catalog(checkout, CopyDirection.INSTALL, (Path(AssetKind.SPECS),), {})
 
         assert source.read_bytes() == b"Shared entry"

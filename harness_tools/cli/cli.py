@@ -1,6 +1,7 @@
 """Parse and run commands for the shared harness tools."""
 
 import argparse
+import shlex
 import subprocess  # noqa: S404
 import sys
 from enum import StrEnum
@@ -8,7 +9,7 @@ from pathlib import Path
 from typing import assert_never
 
 from harness_tools.agents_md import generate as generate_agents_md
-from harness_tools.catalog import AssetKind, CopyDirection, MissingInstalledFileError, sync_catalog
+from harness_tools.catalog import CopyDirection, MissingInstalledFileError, restore_deleted, sync_catalog
 from harness_tools.codex import generate_config, generate_roles
 from harness_tools.core import HarnessError
 from harness_tools.lock import APPLY_HINT, LOCK_PATH, LockComparison, check_lock, record_lock, recorded_sources
@@ -41,7 +42,8 @@ class _Arguments(argparse.Namespace):  # pylint: disable=too-few-public-methods
     command: str
     target: _GenerationTarget
     direction: str
-    asset: AssetKind | None
+    artifacts: list[Path]
+    restore_deleted: bool
     action: _LockAction
 
 
@@ -65,9 +67,21 @@ def _parse_arguments() -> _Arguments:
     sync = commands.add_parser(_Command.SYNC, help="Copy shared harness assets.")
     sync_commands = sync.add_subparsers(dest="direction", required=True)
     install = sync_commands.add_parser(CopyDirection.INSTALL, help="Install shared assets.")
-    assets: tuple[AssetKind, ...] = tuple(AssetKind)
-    install.add_argument("asset", type=AssetKind, choices=assets)
-    sync_commands.add_parser(CopyDirection.RETURN, help="Copy edited assets back.").set_defaults(asset=None)
+    install.set_defaults(restore_deleted=False)
+    publish = sync_commands.add_parser(CopyDirection.RETURN, help="Copy edited assets back.", allow_abbrev=False)
+    publish.add_argument(
+        "--restore-deleted",
+        action="store_true",
+        help="Restore individually named, previously synchronized files deleted from the catalog.",
+    )
+    for operation in (install, publish):
+        operation.add_argument(
+            "artifacts",
+            metavar="ARTIFACT",
+            type=Path,
+            nargs="*",
+            help="Collection, directory or file relative to catalog/. Defaults to all configured files.",
+        )
 
     lock = commands.add_parser(_Command.LOCK, help="Manage harness source hashes.")
     actions: tuple[_LockAction, ...] = tuple(_LockAction)
@@ -93,12 +107,11 @@ def _generate(checkout: Checkout, target: _GenerationTarget) -> int:
     except subprocess.CalledProcessError as error:
         return error.returncode
     except MissingInstalledFileError as error:
-        collection = error.catalog_path.parts[0]
         sys.stderr.write(
             f"{error}.\n"
             "Restore a deleted copy from project history.\n"
-            "For a first installation, commit or back up local edits in this collection, then run\n"
-            f"  mise run harness:tools -- sync install {collection}\n"
+            "For a first installation, run\n"
+            f"  mise run harness:tools -- sync install {shlex.quote(str(error.catalog_path))}\n"
         )
         return 1
     except (HarnessError, OSError, ValueError) as error:
@@ -112,10 +125,14 @@ def _generate(checkout: Checkout, target: _GenerationTarget) -> int:
     return 0
 
 
-def _sync(checkout: Checkout, direction: CopyDirection, asset: AssetKind | None) -> int:
-    kinds = (asset,) if asset is not None else (AssetKind.SPECS, AssetKind.WORKFLOWS)
+def _sync(checkout: Checkout, arguments: _Arguments) -> int:
     try:
-        sync_catalog(checkout, direction, kinds, recorded_sources(checkout))
+        recorded = recorded_sources(checkout)
+        artifacts = tuple(arguments.artifacts)
+        if arguments.restore_deleted:
+            restore_deleted(checkout, artifacts, recorded)
+        else:
+            sync_catalog(checkout, CopyDirection(arguments.direction), artifacts, recorded)
     except (HarnessError, OSError, ValueError) as error:
         sys.stderr.write(f"Could not sync the harness catalog: {error}\n")
         return 1
@@ -168,7 +185,7 @@ def main() -> int:
         case _Command.GENERATE:
             return _generate(checkout, arguments.target)
         case _Command.SYNC:
-            return _sync(checkout, CopyDirection(arguments.direction), arguments.asset)
+            return _sync(checkout, arguments)
         case _Command.LOCK:
             return _lock(checkout, arguments.action)
     assert_never(command)

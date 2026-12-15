@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from harness_tools.catalog import AssetKind, CatalogFileMapping, CopyDirection, sync_catalog
+from harness_tools.catalog import CatalogFileMapping, CopyDirection, restore_deleted, sync_catalog
 from harness_tools.domain import ProjectPath, Sha256Digest
 from harness_tools.lock import check_lock, record_lock, recorded_sources
 from harness_tools.lock.domain import _catalog_drift, collect_sources
@@ -22,6 +22,7 @@ _CONFIG = ProjectPath(".harness/config.toml")
 _LOCK = ".harness/version.lock"
 _PRESET = ProjectPath("team/editor.toml")
 _CATALOG_PRESET = ProjectPath("vendor/catalog/workers/editor.toml")
+_ORIGINAL_CONFIG = '[agents_md]\nfragments = []\n[specifications]\nspecs = ["reused.md"]\n'
 
 
 @pytest.fixture(name="checkout")
@@ -29,10 +30,7 @@ def _checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Checkout:
     project = tmp_path / "project"
     harness = project / "vendor"
     targets = (
-        (
-            project / _CONFIG,
-            '[agents_md]\nfragments = []\n[specifications]\nspecs = ["reused.md"]\n',
-        ),
+        (project / _CONFIG, _ORIGINAL_CONFIG),
         (project / _SHARED_SPEC, "Shared content\n"),
         (harness / "catalog/specs/reused.md", "Shared content\n"),
         (harness / ".harness/AGENTS.md.tera", "Instructions template\n"),
@@ -297,7 +295,7 @@ class TestCheckLock:
         previous = lock_path.read_bytes()
         (checkout.project_root / edited).write_bytes(b"Updated")
 
-        sync_catalog(checkout, direction, (AssetKind.SPECS,), recorded_sources(checkout))
+        sync_catalog(checkout, direction, (Path("specs"),), recorded_sources(checkout))
 
         comparison = check_lock(checkout)
         assert comparison.catalog_drift is None
@@ -425,6 +423,48 @@ class TestRecordLock:
         assert not deleted_source.exists()
         assert lock_path.read_bytes() == original_lock
 
+    def test_accepts_deletion_after_removing_the_copy(self, checkout: Checkout, deleted_source: Path) -> None:
+        """Retire the pair when neither side remains in the selected directory."""
+        installed = checkout.project_root / ".agents/skills/session/guide.md"
+        installed.unlink()
+
+        record_lock(checkout)
+
+        recorded = recorded_sources(checkout)
+        assert deleted_source not in recorded
+        assert installed not in recorded
+        _assert_matching_lock(checkout)
+
+    def test_keeps_a_deselected_copy_project_owned(self, checkout: Checkout, deleted_source: Path) -> None:
+        """A project can keep a local copy by dropping the shared selection."""
+        config = checkout.project_root / _CONFIG
+        config.write_text(_ORIGINAL_CONFIG, encoding="utf-8")
+        installed = checkout.project_root / ".agents/skills/session/guide.md"
+
+        record_lock(checkout)
+        sync_catalog(checkout, CopyDirection.RETURN, (), recorded_sources(checkout))
+
+        assert not deleted_source.exists()
+        assert installed.read_bytes() == b"Shared guide"
+        _assert_matching_lock(checkout)
+
+    def test_records_the_restored_copy(self, checkout: Checkout, deleted_source: Path) -> None:
+        """Only explicit recording advances the baseline after restoring a local edit."""
+        installed = checkout.project_root / ".agents/skills/session/guide.md"
+        installed.write_bytes(b"Updated guide")
+        lock_path = checkout.project_root / _LOCK
+        previous = lock_path.read_bytes()
+
+        restore_deleted(checkout, (Path("skills/session/guide.md"),), recorded_sources(checkout))
+
+        assert deleted_source.read_bytes() == b"Updated guide"
+        assert lock_path.read_bytes() == previous
+        record_lock(checkout)
+        recorded = recorded_sources(checkout)
+        digest = Sha256Digest(hashlib.sha256(b"Updated guide").hexdigest())
+        assert recorded[deleted_source] == recorded[installed] == digest
+        _assert_matching_lock(checkout)
+
     def test_repeated_record_keeps_same_bytes(self, checkout: Checkout) -> None:
         """Record the same manifest for the same sources."""
         lock_path = checkout.project_root / _LOCK
@@ -445,6 +485,14 @@ class TestRecordLock:
             record_lock(checkout)
 
         assert lock_path.read_bytes() == original_lock
+
+
+def _assert_matching_lock(checkout: Checkout) -> None:
+    comparison = check_lock(checkout)
+    assert comparison.catalog_drift is None
+    assert not comparison.added
+    assert not comparison.removed
+    assert not comparison.changed
 
 
 def _add_worker(project: Path, fragment: str) -> None:

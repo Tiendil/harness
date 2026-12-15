@@ -46,19 +46,20 @@ class TestMain:
             (
                 "agents-md",
                 "agents.md.d",
-                '[agents_md]\nroot = "custom/agents.md.d"\nshared = ["input.md"]\n'
-                'fragments = ["custom/agents.md.d/input.md"]\n',
+                '[agents_md]\nroot = "custom/agents.md.d"\nshared = ["input file.md"]\n'
+                'fragments = ["custom/agents.md.d/input file.md"]\n',
             ),
             (
                 "agents-md",
                 "specs",
-                '[agents_md]\nfragments = []\n[specifications]\nroot = "custom/specs"\nspecs = ["input.md"]\n',
+                '[agents_md]\nfragments = []\n[specifications]\nroot = "custom/specs"\nspecs = ["input file.md"]\n',
             ),
             (
                 "codex-roles",
                 "workers",
-                '[agents_md]\nfragments = []\n[workers]\nroot = "custom/workers"\nshared = ["input.md"]\n'
-                '[[workers.role]]\nname = "editor"\ndescription = "Editor"\nfragments = ["custom/workers/input.md"]\n',
+                '[agents_md]\nfragments = []\n[workers]\nroot = "custom/workers"\nshared = ["input file.md"]\n'
+                '[[workers.role]]\nname = "editor"\ndescription = "Editor"\n'
+                'fragments = ["custom/workers/input file.md"]\n',
             ),
         ],
     )
@@ -69,15 +70,16 @@ class TestMain:
         capsys: pytest.CaptureFixture[str],
         command: tuple[str, str, str],
     ) -> None:
-        """Point to the required installed copy and the command for its collection."""
+        """Point to the required copy and quote its catalog path for installation."""
         target, collection, settings = command
+        filename = "input file.md"
         config = tmp_path / ".harness/config.toml"
         config.parent.mkdir()
         config.write_text(settings, encoding="utf-8")
-        source = tmp_path / "vendor/catalog" / collection / "input.md"
+        source = tmp_path / "vendor/catalog" / collection / filename
         source.parent.mkdir(parents=True)
         source.write_bytes(b"Available in catalog")
-        installed = tmp_path / "custom" / collection / "input.md"
+        installed = tmp_path / "custom" / collection / filename
         monkeypatch.setattr("harness_tools.cli.cli.discover_checkout", _discover_checkout)
         monkeypatch.setattr(sys, "argv", ["harness_tools", "--project-root", str(tmp_path), "generate", target])
 
@@ -85,7 +87,7 @@ class TestMain:
         captured = capsys.readouterr()
         assert not captured.out
         assert str(installed) in captured.err
-        assert f"mise run harness:tools -- sync install {collection}" in captured.err
+        assert f"mise run harness:tools -- sync install '{collection}/{filename}'\n" in captured.err
         assert not installed.exists()
 
     def test_missing_local_preset_does_not_suggest_installation(
@@ -229,9 +231,103 @@ class TestMain:
         monkeypatch.setattr(sys, "argv", ["harness_tools", "--project-root", str(project), "sync", "return"])
 
         assert main() == 1
-        assert "shared/file.md" in capsys.readouterr().err
+        captured = capsys.readouterr()
+        assert not captured.out
+        assert str(source) in captured.err
+        assert str(installed) in captured.err
+        assert "--restore-deleted" in captured.err
         assert not source.exists()
         assert installed.read_bytes() == b"Shared"
+
+    @pytest.mark.parametrize("direction", ["install", "return"])
+    @pytest.mark.parametrize("artifacts", [(), ("skills/guide.md", "skills/nested")])
+    def test_sync_all_or_requested_artifacts(
+        self, recorded_checkout: Checkout, monkeypatch: pytest.MonkeyPatch, direction: str, artifacts: tuple[str, ...]
+    ) -> None:
+        """Forward a union of requests and include all collections when no paths are supplied."""
+        project = recorded_checkout.project_root
+        config = project / ".harness/config.toml"
+        skills = '[skills]\nshared = ["guide.md", "nested", "nested/other.md", "extra.md"]\n'
+        config.write_text(config.read_text(encoding="utf-8") + skills, encoding="utf-8")
+        catalog = recorded_checkout.harness_root / "catalog/skills"
+        installed = project / ".agents/skills"
+        source, destination = (catalog, installed) if direction == "install" else (installed, catalog)
+        (source / "nested").mkdir(parents=True)
+        for name in ("guide.md", "nested/other.md", "extra.md"):
+            (source / name).write_bytes(name.encode())
+        args = ["harness_tools", "--project-root", str(project), "sync", direction, *artifacts]
+        monkeypatch.setattr(sys, "argv", args)
+
+        assert main() == 0
+        assert (destination / "guide.md").read_bytes() == b"guide.md"
+        assert (destination / "nested/other.md").read_bytes() == b"nested/other.md"
+        assert (destination / "extra.md").exists() == (not artifacts)
+
+    def test_sync_reports_a_destination_edit(
+        self, recorded_checkout: Checkout, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Report a catalog edit when returning an older copy."""
+        project = recorded_checkout.project_root
+        source = recorded_checkout.harness_root / "catalog/specs/shared/file.md"
+        installed = project / "specs/shared/file.md"
+        source.write_bytes(b"Catalog edit")
+        args = ["harness_tools", "--project-root", str(project), "sync", "return", "specs/shared"]
+        monkeypatch.setattr(sys, "argv", args)
+
+        assert main() == 1
+        captured = capsys.readouterr()
+        assert not captured.out
+        assert str(source) in captured.err
+        assert str(installed) in captured.err
+        assert "catalog file changed" in captured.err
+        assert source.read_bytes() == b"Catalog edit"
+        assert installed.read_bytes() == b"Shared"
+
+    def test_restores_only_named_files(self, recorded_checkout: Checkout, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Forward each named path to restoration while another deletion stays unresolved."""
+        project = recorded_checkout.project_root
+        catalog = recorded_checkout.harness_root / "catalog/specs/shared"
+        for name in ("first.md", "second.md"):
+            (catalog / name).write_bytes(name.encode())
+            (project / "specs/shared" / name).write_bytes(name.encode())
+        record_lock(recorded_checkout)
+        for name in ("first.md", "second.md", "file.md"):
+            (catalog / name).unlink()
+        args = ["harness_tools", "--project-root", str(project), "sync", "return", "--restore-deleted"]
+        monkeypatch.setattr(sys, "argv", [*args, "specs/shared/first.md", "specs/shared/second.md"])
+
+        assert main() == 0
+        assert (catalog / "first.md").read_bytes() == b"first.md"
+        assert (catalog / "second.md").read_bytes() == b"second.md"
+        assert not (catalog / "file.md").exists()
+
+    def test_restore_requires_paths(
+        self, recorded_checkout: Checkout, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Treat a restoration with no explicit paths as a failed operation."""
+        project = recorded_checkout.project_root
+        source = recorded_checkout.harness_root / "catalog/specs/shared/file.md"
+        source.unlink()
+        args = ["harness_tools", "--project-root", str(project), "sync", "return", "--restore-deleted"]
+        monkeypatch.setattr(sys, "argv", args)
+
+        assert main() == 1
+        assert "--restore-deleted" in capsys.readouterr().err
+        assert not source.exists()
+
+    def test_install_rejects_restore_option(
+        self, recorded_checkout: Checkout, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Keep the restoration option exclusive to return."""
+        project = recorded_checkout.project_root
+        args = ["harness_tools", "--project-root", str(project), "sync", "install", "--restore-deleted"]
+        monkeypatch.setattr(sys, "argv", args)
+
+        with pytest.raises(SystemExit) as error:
+            main()
+
+        assert error.value.code == 2
+        assert "--restore-deleted" in capsys.readouterr().err
 
 
 def _discover_checkout(project_root: Path) -> Checkout:
