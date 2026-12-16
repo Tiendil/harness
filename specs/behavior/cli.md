@@ -33,9 +33,9 @@ With no arguments, `sync install` and `sync return` MUST process the entire conf
 With artifact arguments, each command MUST process the union of the requested subsets in one operation.
 
 Each `ARTIFACT` MUST identify a collection, directory, or file by its path relative to the shared harness's `catalog/` directory.
-A collection or directory selects only configured files below it.
+A collection or directory MUST select exactly the configured file pairs below it.
 The command MUST reject invalid paths and requests outside the configured selection before writing any file.
-For example, `sync install specs skills` installs the configured specifications and skills together.
+For example, with `skills.shared = ["session"]`, `sync return skills/session` includes the entire skill even if it exists only in the target checkout.
 
 `sync return --restore-deleted` MUST fail without writing any files if no paths are supplied.
 It MUST reject the entire request if any argument names a collection, a directory, or a file that fails the [restoration conditions](catalog.md#deletion-conflicts).

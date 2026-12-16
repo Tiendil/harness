@@ -80,7 +80,7 @@ def _catalog_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, harness_d
         {
             ".harness/config.toml": _CATALOG_CONFIG,
             "installed/agents.md.d/project.md": "Project instructions\n",
-            "installed/skills/session/local.md": "Private notes",
+            "installed/skills/private/SKILL.md": "Private skill",
         },
     )
     _write_inputs(checkout.harness_root, {".harness/AGENTS.md.tera": "Template"})
@@ -155,6 +155,20 @@ def _worker_checkout(recorded_checkout: Checkout) -> Checkout:
 
 class TestMain:
     """Verify harness commands, their effects and their diagnostics."""
+
+    def test_return_help_explains_skill_directory_scope(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Explain which files a skill return includes before the user runs it."""
+        monkeypatch.setattr(sys, "argv", ["harness_tools", "--project-root", ".", "sync", "return", "--help"])
+
+        with pytest.raises(SystemExit) as exit_info:
+            main()
+
+        assert exit_info.value.code == 0
+        help_text = " ".join(capsys.readouterr().out.lower().split())
+        assert "skill" in help_text
+        assert "all local files" in help_text
 
     @pytest.mark.parametrize("harness_directory", ["vendor", "."], ids=["vendored", "self"])
     def test_catalog_round_trip(
@@ -505,28 +519,26 @@ class TestMain:
         assert installed.read_bytes() == b"Shared"
 
     @pytest.mark.parametrize("direction", ["install", "return"])
-    @pytest.mark.parametrize("artifacts", [(), ("skills/guide.md", "skills/nested")])
+    @pytest.mark.parametrize("artifacts", [(), ("skills/guide/SKILL.md", "skills/nested")])
     def test_sync_all_or_requested_artifacts(
         self, recorded_checkout: Checkout, monkeypatch: pytest.MonkeyPatch, direction: str, artifacts: tuple[str, ...]
     ) -> None:
         """Forward a union of requests and include all collections when no paths are supplied."""
         project = recorded_checkout.project_root
         config = project / ".harness/config.toml"
-        skills = '[skills]\nshared = ["guide.md", "nested", "nested/other.md", "extra.md"]\n'
+        skills = '[skills]\nshared = ["guide", "nested", "extra"]\n'
         config.write_text(config.read_text(encoding="utf-8") + skills, encoding="utf-8")
         catalog = recorded_checkout.harness_root / "catalog/skills"
         installed = project / ".agents/skills"
         source, destination = (catalog, installed) if direction == "install" else (installed, catalog)
-        (source / "nested").mkdir(parents=True)
-        for name in ("guide.md", "nested/other.md", "extra.md"):
-            (source / name).write_bytes(name.encode())
+        requested = {"guide/SKILL.md": "Guide", "nested/SKILL.md": "Nested", "nested/docs/other.md": "Other"}
+        selected = requested | {"guide/notes.md": "Notes", "extra/SKILL.md": "Extra"}
+        _write_inputs(source, selected)
         args = ["harness_tools", "--project-root", str(project), "sync", direction, *artifacts]
         monkeypatch.setattr(sys, "argv", args)
 
         assert main() == 0
-        assert (destination / "guide.md").read_bytes() == b"guide.md"
-        assert (destination / "nested/other.md").read_bytes() == b"nested/other.md"
-        assert (destination / "extra.md").exists() == (not artifacts)
+        assert _files(destination) == (requested if artifacts else selected)
 
     @pytest.mark.parametrize("collection", ["agents.md.d", "workers"])
     def test_directory_filter_installs_only_listed_files(

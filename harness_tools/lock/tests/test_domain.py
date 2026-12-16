@@ -53,6 +53,7 @@ def _deleted_source(checkout: Checkout) -> Path:
     installed = checkout.project_root / ".agents/skills/session/guide.md"
     for path in (source, installed):
         path.parent.mkdir(parents=True)
+        (path.parent / "SKILL.md").write_bytes(b"Session")
         path.write_bytes(b"Shared guide")
     record_lock(checkout)
     source.unlink()
@@ -139,11 +140,10 @@ class TestCatalogDrift:
 class TestRecordedSources:
     """Verify which recorded paths are available for synchronization."""
 
-    def test_session_skill_keeps_new_files_local_until_explicitly_selected(self, checkout: Checkout) -> None:
-        """Return edits to installed skill files while a new neighboring file stays project-owned."""
+    def test_new_skill_files_enter_the_lock_on_return_and_recording(self, checkout: Checkout) -> None:
+        """Track a new nested file without changing the configured skill selection."""
         config = checkout.project_root / _CONFIG
-        settings = _ORIGINAL_CONFIG + "[skills]\n"
-        config.write_text(settings + 'shared = ["session"]\n', encoding="utf-8")
+        config.write_text(_ORIGINAL_CONFIG + '[skills]\nshared = ["session"]\n', encoding="utf-8")
         catalog = checkout.harness_root / "catalog/skills/session"
         installed = checkout.project_root / ".agents/skills/session"
         (catalog / "docs").mkdir(parents=True)
@@ -155,19 +155,21 @@ class TestRecordedSources:
         assert (installed / "docs/guide.md").read_bytes() == b"Guide"
         record_lock(checkout)
         (installed / "docs/local.md").write_bytes(b"Local")
-        _assert_matching_lock(checkout)
+        comparison = check_lock(checkout)
+        assert comparison.added == (ProjectPath(".agents/skills/session/docs/local.md"),)
+        assert comparison.catalog_drift is not None
+        assert "vendor/catalog/skills/session/docs/local.md" in comparison.catalog_drift
+        assert ".agents/skills/session/docs/local.md" in comparison.catalog_drift
 
         (installed / "SKILL.md").write_bytes(b"Updated session")
         (installed / "docs/guide.md").write_bytes(b"Updated guide")
         sync_catalog(checkout, CopyDirection.RETURN, (), recorded_sources(checkout))
         assert (catalog / "SKILL.md").read_bytes() == b"Updated session"
         assert (catalog / "docs/guide.md").read_bytes() == b"Updated guide"
-        assert not (catalog / "docs/local.md").exists()
-
-        config.write_text(settings + 'shared = ["session", "session/docs/local.md"]\n', encoding="utf-8")
-        sync_catalog(checkout, CopyDirection.RETURN, (), recorded_sources(checkout))
         assert (catalog / "docs/local.md").read_bytes() == b"Local"
         record_lock(checkout)
+        recorded = recorded_sources(checkout)
+        assert recorded[catalog / "docs/local.md"] == recorded[installed / "docs/local.md"]
         _assert_matching_lock(checkout)
 
     def test_only_shared_rendered_fragments_have_a_catalog_baseline(self, checkout: Checkout) -> None:

@@ -213,6 +213,16 @@ def _validate_shared_files(checkout: Checkout, config: HarnessConfig) -> None:
                 raise HarnessError(f"{field} requires individual files. {name!r} names a directory.")
 
 
+def _validate_shared_skills(checkout: Checkout, skills: SkillsConfig) -> None:
+    catalog = checkout.harness_root / "catalog" / AssetKind.SKILLS
+    installed = (checkout.project_root / skills.root).resolve()
+    for name in skills.shared:
+        if not any((root / name / "SKILL.md").is_file() for root in (catalog, installed)):
+            raise HarnessError(
+                f"skills.shared entry {name!r} must name a directory containing SKILL.md in the catalog or project"
+            )
+
+
 def read_config(checkout: Checkout) -> HarnessConfig:
     """Read and validate every supported section of the harness configuration."""
     project_root = checkout.project_root.resolve()
@@ -227,6 +237,7 @@ def read_config(checkout: Checkout) -> HarnessConfig:
         repository=_repository(raw),
     )
     _validate_shared_files(checkout, config)
+    _validate_shared_skills(checkout, config.skills)
     return config
 
 

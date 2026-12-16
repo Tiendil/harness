@@ -35,7 +35,7 @@ fragments = []              # Array of catalog workflow fragment paths.
 
 [skills]
 root = ".agents/skills"
-shared = []  # Array of catalog skill paths.
+shared = []  # Array of skill directory paths.
 
 [agents_md]                        # Required.
 root = ".harness/agents.md.d"
@@ -77,7 +77,8 @@ Selection paths MUST NOT be absolute, name the collection root, or contain a `..
 Each entry in `agents_md.shared` and `workers.shared` MUST name an individual file.
 The loader MUST reject an entry in either list if it ends in `/` or `/.` or identifies a directory in the catalog or under the installation root.
 The loader MUST allow a file path even when the file is absent from either or both locations.
-The specification, workflow, and skill selections MAY name files or directories.
+Each entry in `skills.shared` MUST name a directory that directly contains `SKILL.md` in at least one checkout.
+The specification and workflow selections MAY name files or directories.
 Each selected file MUST have the same relative path under its catalog directory and installation root.
 Configured roots MUST be non-empty relative paths that resolve inside the target checkout.
 Catalog synchronization MUST check the containment of each resolved root when it uses it.

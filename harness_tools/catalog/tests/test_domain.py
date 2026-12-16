@@ -65,10 +65,11 @@ class TestCatalogSelections:
     def test_selects_each_collection_under_its_default_root(self, checkout: Checkout) -> None:
         """Map each selection under the default checkout root for its collection."""
         selected = (CatalogPath("file.md"),)
+        skills = (CatalogPath("session"),)
         config = HarnessConfig(
             specifications=SpecificationsConfig(specs=selected),
             workflows=WorkflowsConfig(fragments=selected),
-            skills=SkillsConfig(shared=selected),
+            skills=SkillsConfig(shared=skills),
             agents_md=AgentsMdConfig(fragments=(), shared=selected),
             workers=WorkersConfig(shared=selected),
         )
@@ -78,7 +79,7 @@ class TestCatalogSelections:
         assert set(catalog_selections(checkout, config)) == {
             CatalogCollectionMapping(catalog / "specs", project / "specs", selected),
             CatalogCollectionMapping(catalog / "workflows", project / ".harness/workflows", selected),
-            CatalogCollectionMapping(catalog / "skills", project / ".agents/skills", selected),
+            CatalogCollectionMapping(catalog / "skills", project / ".agents/skills", skills),
             CatalogCollectionMapping(catalog / "agents.md.d", project / ".harness/agents.md.d", selected),
             CatalogCollectionMapping(catalog / "workers", project / ".harness/workers", selected),
         }
@@ -228,21 +229,19 @@ class TestFilePairs:
     def test_deduplicates_overlapping_skill_selections(self, checkout: Checkout) -> None:
         """Enumerate nested files once when selections overlap."""
         skill = checkout.harness_root / "catalog/skills/session"
-        nested_file = skill / "details/guide.md"
+        nested_file = skill / "details/SKILL.md"
         nested_file.parent.mkdir(parents=True)
         nested_file.write_text("Guide\n", encoding="utf-8")
         main_file = skill / "SKILL.md"
         main_file.write_text("Skill\n", encoding="utf-8")
         config = HarnessConfig(
             agents_md=AgentsMdConfig(fragments=()),
-            skills=SkillsConfig(
-                shared=(CatalogPath("session"), CatalogPath("session/details"), CatalogPath("session/SKILL.md")),
-            ),
+            skills=SkillsConfig(shared=(CatalogPath("session"), CatalogPath("session/details"))),
         )
 
         assert file_pairs(checkout, config, {}) == (
             CatalogFileMapping(main_file, checkout.project_root / ".agents/skills/session/SKILL.md"),
-            CatalogFileMapping(nested_file, checkout.project_root / ".agents/skills/session/details/guide.md"),
+            CatalogFileMapping(nested_file, checkout.project_root / ".agents/skills/session/details/SKILL.md"),
         )
 
 
@@ -507,6 +506,7 @@ class TestRestoreDeleted:
         catalog = checkout.harness_root / "catalog/skills/session"
         installed = checkout.project_root / ".agents/skills/session"
         installed.mkdir(parents=True)
+        (installed / "SKILL.md").write_bytes(b"Session")
         recorded = {}
         for name in ("guide.md", "other.md"):
             (installed / name).write_bytes(b"Local edit")
@@ -557,35 +557,35 @@ class TestRestoreDeleted:
 class TestSyncCatalog:
     """Verify the selected synchronization direction and files."""
 
-    @pytest.fixture(name="unpublished_skills")
-    def _unpublished_skills(self, checkout: Checkout) -> Checkout:
-        config = _AGENTS_CONFIG + '[skills]\nshared = ["session", "guide.md"]\n'
+    @pytest.fixture(name="unpublished_specs")
+    def _unpublished_specs(self, checkout: Checkout) -> Checkout:
+        config = _AGENTS_CONFIG + '[specifications]\nspecs = ["session", "guide.md"]\n'
         (checkout.project_root / ".harness/config.toml").write_text(config, encoding="utf-8")
-        installed = checkout.project_root / ".agents/skills"
+        installed = checkout.project_root / "specs"
         (installed / "session").mkdir(parents=True)
         (installed / "session/local.md").write_bytes(b"Project only")
         (installed / "guide.md").write_bytes(b"New shared guide")
         return checkout
 
-    def test_return_includes_a_selected_empty_directory(self, unpublished_skills: Checkout) -> None:
+    def test_return_includes_a_selected_empty_directory(self, unpublished_specs: Checkout) -> None:
         """A directory with no shared files leaves another valid request unaffected."""
-        artifacts = (Path("skills/guide.md"), Path("skills/session"))
+        artifacts = (Path("specs/guide.md"), Path("specs/session"))
 
-        sync_catalog(unpublished_skills, CopyDirection.RETURN, artifacts, {})
+        sync_catalog(unpublished_specs, CopyDirection.RETURN, artifacts, {})
 
-        catalog = unpublished_skills.harness_root / "catalog/skills"
+        catalog = unpublished_specs.harness_root / "catalog/specs"
         assert (catalog / "guide.md").read_bytes() == b"New shared guide"
         assert not (catalog / "session/local.md").exists()
 
-    def test_return_rejects_a_local_file_under_a_selected_directory(self, unpublished_skills: Checkout) -> None:
+    def test_return_rejects_a_local_file_under_a_selected_directory(self, unpublished_specs: Checkout) -> None:
         """Requesting a project-owned file must not publish it or another selected file."""
-        artifacts = (Path("skills/guide.md"), Path("skills/session/local.md"))
-        before = _file_contents(unpublished_skills)
+        artifacts = (Path("specs/guide.md"), Path("specs/session/local.md"))
+        before = _file_contents(unpublished_specs)
 
         with pytest.raises(InvalidCatalogMappingError, match=r"session/local\.md"):
-            sync_catalog(unpublished_skills, CopyDirection.RETURN, artifacts, {})
+            sync_catalog(unpublished_specs, CopyDirection.RETURN, artifacts, {})
 
-        assert _file_contents(unpublished_skills) == before
+        assert _file_contents(unpublished_specs) == before
 
     @pytest.mark.parametrize("direction", list(CopyDirection))
     def test_leaves_identical_files_untouched(self, checkout: Checkout, direction: CopyDirection) -> None:
@@ -664,7 +664,6 @@ class TestSyncCatalog:
         [
             (AssetKind.SPECS, '[specifications]\nspecs = ["nested"]'),
             (AssetKind.WORKFLOWS, '[workflows]\nfragments = ["nested"]'),
-            (AssetKind.SKILLS, '[skills]\nshared = ["nested"]'),
             (AssetKind.AGENTS_MD, '[agents_md]\nfragments = []\nshared = ["nested/shared.md"]'),
             (AssetKind.WORKERS, '[workers]\nshared = ["nested/shared.md"]'),
         ],
@@ -702,18 +701,55 @@ class TestSyncCatalog:
         assert (source / "unselected.md").read_bytes() == b"Unselected"
         assert not (source / "nested/local.md").exists()
 
-    def test_returns_explicitly_selected_new_file(self, checkout: Checkout) -> None:
-        """Publish only a named project file even when its catalog directory is absent."""
-        config = _AGENTS_CONFIG + '[skills]\nshared = ["session", "session/guide.md"]\n'
+    def test_returns_an_entire_new_skill_from_a_custom_root(self, checkout: Checkout) -> None:
+        """Publish the selected skill with nested resources on its first return."""
+        config = _AGENTS_CONFIG + '[skills]\nroot = "custom"\nshared = ["session", "other"]\n'
+        (checkout.project_root / ".harness/config.toml").write_text(config, encoding="utf-8")
+        installed = checkout.project_root / "custom"
+        (installed / "session/assets").mkdir(parents=True)
+        (installed / "session/SKILL.md").write_bytes(b"Session")
+        (installed / "session/assets/template.txt").write_bytes(b"Template")
+        (installed / "other").mkdir()
+        (installed / "other/SKILL.md").write_bytes(b"Other")
+
+        sync_catalog(checkout, CopyDirection.RETURN, (Path("skills/session"),), {})
+
+        catalog = checkout.harness_root / "catalog/skills"
+        assert (catalog / "session/SKILL.md").read_bytes() == b"Session"
+        assert (catalog / "session/assets/template.txt").read_bytes() == b"Template"
+        assert not (catalog / "other").exists()
+
+    def test_reports_a_file_blocking_the_catalog_skill_directory(self, checkout: Checkout) -> None:
+        """Identify the blocked destination and preserve both sides of the return."""
+        config = _AGENTS_CONFIG + '[skills]\nshared = ["session"]\n'
         (checkout.project_root / ".harness/config.toml").write_text(config, encoding="utf-8")
         installed = checkout.project_root / ".agents/skills/session"
+        installed.mkdir(parents=True)
+        (installed / "SKILL.md").write_bytes(b"Session")
+        catalog = checkout.harness_root / "catalog/skills/session"
+        catalog.parent.mkdir(parents=True)
+        catalog.write_bytes(b"Existing file")
+        before = _file_contents(checkout)
+
+        with pytest.raises(InvalidCatalogMappingError) as error:
+            sync_catalog(checkout, CopyDirection.RETURN, (Path("skills/session"),), {})
+
+        assert str(catalog) in str(error.value)
+        assert "directory" in str(error.value).lower()
+        assert _file_contents(checkout) == before
+
+    def test_returns_explicitly_selected_new_file(self, checkout: Checkout) -> None:
+        """Publish only a named project file even when its catalog directory is absent."""
+        config = _AGENTS_CONFIG + '[specifications]\nspecs = ["session", "session/guide.md"]\n'
+        (checkout.project_root / ".harness/config.toml").write_text(config, encoding="utf-8")
+        installed = checkout.project_root / "specs/session"
         installed.mkdir(parents=True)
         (installed / "guide.md").write_bytes(b"Shared guide")
         (installed / "local.md").write_bytes(b"Local file")
 
-        sync_catalog(checkout, CopyDirection.RETURN, (Path(AssetKind.SKILLS),), {})
+        sync_catalog(checkout, CopyDirection.RETURN, (Path(AssetKind.SPECS),), {})
 
-        source = checkout.harness_root / "catalog/skills/session"
+        source = checkout.harness_root / "catalog/specs/session"
         assert (source / "guide.md").read_bytes() == b"Shared guide"
         assert not (source / "local.md").exists()
 
@@ -725,6 +761,7 @@ class TestSyncCatalog:
         source = checkout.harness_root / "catalog/skills/session/guide.md"
         installed = checkout.project_root / ".agents/skills/session/guide.md"
         installed.parent.mkdir(parents=True)
+        (installed.parent / "SKILL.md").write_bytes(b"Session")
         installed.write_bytes(b"Edited entry")
         digest = Sha256Digest(hashlib.sha256(b"Previous entry").hexdigest())
 
@@ -732,6 +769,7 @@ class TestSyncCatalog:
             sync_catalog(checkout, direction, (Path(AssetKind.SKILLS),), {source: digest, installed: digest})
 
         assert not source.exists()
+        assert not (source.parent / "SKILL.md").exists()
         assert installed.read_bytes() == b"Edited entry"
 
     @pytest.mark.parametrize("artifacts", [(Path("specs"),), (Path("specs"), Path("workflows"))])

@@ -54,6 +54,9 @@ class TestGenerate:
         catalog.mkdir(parents=True)
         (catalog / "intro.md").write_bytes(b"Catalog")
         (catalog / "other.md").write_bytes(b"Unselected")
+        skill = checkout.harness_root / "catalog/skills/session"
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_bytes(b"Skill")
         installed = project / "instructions/intro.md"
         installed.parent.mkdir()
         installed.write_bytes(b"Edited")
