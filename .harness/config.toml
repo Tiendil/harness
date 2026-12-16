@@ -1,6 +1,6 @@
 [skills]
 root = ".agents/skills"
-shared = ["session"]
+shared = ["session", "harness-maintenance"]
 
 [specifications]
 root = "specs"
@@ -51,6 +51,7 @@ shared = [
   "behavior/working_with_text_artifacts.md",
   "behavior/editing_specifications.md",
   "behavior/introducing_changes.md",
+  "behavior/introducing_harness_changes.md",
   "behavior/restrictions/intro.md",
   "behavior/restrictions/project.md",
   "behavior/restrictions/dependencies.md",
@@ -93,6 +94,7 @@ fragments = [
   ".harness/agents.md.d/behavior/working_with_text_artifacts.md",
   ".harness/agents.md.d/behavior/editing_specifications.md",
   ".harness/agents.md.d/behavior/introducing_changes.md",
+  ".harness/agents.md.d/behavior/introducing_harness_changes.md",
   ".harness/agents.md.d/behavior/restrictions/intro.md",
   ".harness/agents.md.d/behavior/restrictions/project.md",
   ".harness/agents.md.d/behavior/restrictions/dependencies.md",
