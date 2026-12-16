@@ -12,7 +12,7 @@ This specification applies to the reusable specifications in `./catalog/specs/` 
 
 The canonical sources of reusable specifications MUST live under `./catalog/specs/`.
 The harness MUST install the shared specifications selected in its `.harness/config.toml` at their corresponding paths under `./specs/`.
-Authors MAY explicitly return edits from an installed copy to its canonical source.
+Installation, editing, and return of these specifications MUST follow the shared catalog synchronization rules in `./specs/behavior/catalog.md`.
 Specifications specific to the harness MUST live under `./specs/`.
 
 ## Specification roots

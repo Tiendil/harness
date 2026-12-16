@@ -1,6 +1,5 @@
 """Validate fragment selection and build the shared AGENTS.md indexes."""
 
-import os
 import shlex
 import sys
 import tomllib
@@ -9,18 +8,14 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from harness_tools.agents_md.operations import render_agents_md
+from harness_tools.catalog import validate_installed_inputs
+from harness_tools.domain import AssetKind
 from harness_tools.donna import workflows
 from harness_tools.markdown import files as markdown_files
-from harness_tools.mise import agent_tasks
+from harness_tools.mise import MiseTask, tasks_by_tags
 from harness_tools.project import CONFIG_PATH, AgentsMdConfig, Checkout, HarnessConfig, read_config
 from harness_tools.specifications import files as specification_files
 from harness_tools.specifications import metadata as specification_metadata
-
-
-def _agents_config(config: HarnessConfig) -> AgentsMdConfig:
-    if config.agents_md is None:
-        raise ValueError(f"{CONFIG_PATH} must contain an [agents_md] table.")
-    return config.agents_md
 
 
 def _validation_failure(errors: list[str]) -> ValueError:
@@ -31,50 +26,41 @@ def _path_list(paths: Iterable[Path]) -> str:
     return "\n".join(f"- {path.as_posix()}" for path in sorted(paths, key=Path.as_posix))
 
 
-def _duplicate_errors(selection: AgentsMdConfig) -> list[str]:
-    errors = []
-    for field, paths in (("fragments", selection.fragments), ("skipped_fragments", selection.skipped_fragments)):
-        duplicates = {path for path, count in Counter(paths).items() if count > 1}
-        if duplicates:
-            errors.append(f"Duplicate entries in agents_md.{field}:\n{_path_list(duplicates)}")
-    return errors
-
-
 def _validate_fragments(checkout: Checkout, selection: AgentsMdConfig) -> None:
-    errors = _duplicate_errors(selection)
-    catalog_fragments = checkout.harness_root / "catalog/agents.md.d"
-    roots = (
-        Path("agents.md.d"),
-        Path(".harness/agents.md.d"),
-        Path(os.path.relpath(catalog_fragments, checkout.project_root)),
-    )
+    root = checkout.project_root / selection.root
+    resolved_root = root.resolve()
+    catalog = (checkout.harness_root / "catalog").resolve()
     accessible = {
         path.relative_to(checkout.project_root)
-        for root in roots
-        for path in markdown_files(checkout.project_root / root)
+        for path in markdown_files(root)
+        if (resolved := path.resolve()).is_relative_to(resolved_root) and not resolved.is_relative_to(catalog)
     }
-    included = set(selection.fragments)
-    skipped = set(selection.skipped_fragments)
 
-    overlap = included & skipped
-    if overlap:
-        errors.append(f"Fragments cannot be both included and skipped:\n{_path_list(overlap)}")
+    counts = Counter(selection.fragments)
+    errors = []
 
-    unavailable = (included | skipped) - accessible
+    duplicates = {path for path, count in counts.items() if count > 1}
+    if duplicates:
+        errors.append(f"Duplicate entries in agents_md.fragments:\n{_path_list(duplicates)}")
+
+    unavailable = counts.keys() - accessible
     if unavailable:
-        fragment_roots = ", ".join(root.as_posix() for root in roots)
         errors.append(
-            "Configured paths are not accessible Markdown fragments under the fragment roots:\n"
-            f"{_path_list(unavailable)}\nFragment roots: {fragment_roots}"
+            f"Configured paths are not accessible Markdown fragments under {selection.root}:\n"
+            f"{_path_list(unavailable)}"
         )
 
-    undecided = accessible - included - skipped
-    if undecided:
-        errors.append(
-            "Unclassified fragments require a developer decision:\n"
-            f"{_path_list(undecided)}\nAsk the developer whether each path belongs in agents_md.fragments or "
-            "agents_md.skipped_fragments. Do not classify new fragments automatically."
-        )
+    missing = accessible - counts.keys()
+    if missing:
+        errors.append(f"Missing entries in agents_md.fragments:\n{_path_list(missing)}")
+
+    embedded_fragments = {
+        path
+        for path in selection.embedded_specs
+        if (checkout.project_root / path).resolve().is_relative_to(catalog / AssetKind.AGENTS_MD)
+    }
+    if embedded_fragments:
+        errors.append(f"Catalog fragments in agents_md.embedded_specs:\n{_path_list(embedded_fragments)}")
 
     if errors:
         raise _validation_failure(errors)
@@ -83,24 +69,25 @@ def _validate_fragments(checkout: Checkout, selection: AgentsMdConfig) -> None:
 def generate(checkout: Checkout) -> None:
     """Validate the fragment selection and regenerate AGENTS.md."""
     try:
-        selection = _agents_config(read_config(checkout))
+        config = read_config(checkout)
     except (OSError, tomllib.TOMLDecodeError) as error:
         raise _validation_failure([f"Cannot read {CONFIG_PATH}: {error}"]) from error
     except ValueError as error:
         raise _validation_failure([str(error)]) from error
 
+    selection = config.agents_md
+    fragments = (checkout.project_root / path for path in selection.fragments)
+    validate_installed_inputs(checkout, config, AssetKind.AGENTS_MD, fragments)
+    validate_installed_inputs(checkout, config, AssetKind.SPECS)
     _validate_fragments(checkout, selection)
-    sys.stdout.write(
-        f"Validated {len(selection.fragments)} included and "
-        f"{len(selection.skipped_fragments)} skipped AGENTS.md fragments.\n"
-    )
+    sys.stdout.write(f"Validated {len(selection.fragments)} AGENTS.md fragments.\n")
     sys.stdout.flush()
     render_agents_md(checkout)
 
 
 def input_paths(checkout: Checkout, config: HarnessConfig) -> tuple[Path, ...]:
     """Return the template and project files consumed by AGENTS.md generation."""
-    agents_config = _agents_config(config)
+    agents_config = config.agents_md
     return (
         checkout.harness_root / ".harness/AGENTS.md.tera",
         *(checkout.project_root / path for path in (*agents_config.fragments, *agents_config.embedded_specs)),
@@ -111,21 +98,21 @@ def input_paths(checkout: Checkout, config: HarnessConfig) -> tuple[Path, ...]:
 def specification_index_lines(checkout: Checkout) -> tuple[str, ...]:
     """List installed specifications and their goals in path order."""
     config = read_config(checkout)
-    agents_config = _agents_config(config)
+    agents_config = config.agents_md
     specifications = specification_metadata(
         checkout.project_root, config.specifications.root, agents_config.index_goal_prefixes_to_remove
     )
     return tuple(f"- `{specification.path}` — {specification.goal}" for specification in specifications)
 
 
-def mise_index_lines(checkout: Checkout) -> tuple[str, ...]:
-    """List visible agent-tagged tasks in name order."""
-    tasks = list(agent_tasks(checkout.project_root))
-    tasks.sort(key=lambda task: task.name)
-    if not tasks:
-        return ("No mise tasks are tagged `agent` in this repository.",)
+def mise_index_lines(tasks: Iterable[MiseTask], tag: str) -> tuple[str, ...]:
+    """Format the tasks with the requested tag in name order."""
+    selected = list(tasks_by_tags(tasks, tag))
+    selected.sort(key=lambda task: task.name)
+    if not selected:
+        return (f"No mise tasks are tagged `{tag}` in this repository.",)
     return tuple(
-        f"- `{shlex.join(['mise', 'run', task.name])}` — {' '.join(task.description.split())}" for task in tasks
+        f"- `{shlex.join(['mise', 'run', task.name])}` — {' '.join(task.description.split())}" for task in selected
     )
 
 

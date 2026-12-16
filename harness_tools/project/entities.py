@@ -7,6 +7,12 @@ from typing import NewType
 CatalogPath = NewType("CatalogPath", str)
 WorkerRoleName = NewType("WorkerRoleName", str)
 
+SPECIFICATIONS_ROOT = "specs"
+WORKFLOWS_ROOT = ".harness/workflows"
+SKILLS_ROOT = ".agents/skills"
+AGENTS_MD_ROOT = ".harness/agents.md.d"
+WORKERS_ROOT = ".harness/workers"
+
 
 @dataclass(frozen=True, slots=True)
 class Checkout:
@@ -20,7 +26,7 @@ class Checkout:
 class SpecificationsConfig:
     """Shared specification selections and their installation root."""
 
-    root: Path = Path("specs")
+    root: Path = Path(SPECIFICATIONS_ROOT)
     specs: tuple[CatalogPath, ...] = ()
 
 
@@ -28,8 +34,16 @@ class SpecificationsConfig:
 class WorkflowsConfig:
     """Shared workflow fragment selections and their installation root."""
 
-    root: Path = Path(".harness/workflows")
+    root: Path = Path(WORKFLOWS_ROOT)
     fragments: tuple[CatalogPath, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class SkillsConfig:
+    """Shared skill selections and their installation root."""
+
+    root: Path = Path(SKILLS_ROOT)
+    shared: tuple[CatalogPath, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,7 +51,8 @@ class AgentsMdConfig:
     """Instruction fragment and specification index settings."""
 
     fragments: tuple[Path, ...]
-    skipped_fragments: tuple[Path, ...]
+    root: Path = Path(AGENTS_MD_ROOT)
+    shared: tuple[CatalogPath, ...] = ()
     embedded_specs: tuple[Path, ...] = ()
     index_goal_prefixes_to_remove: tuple[str, ...] = ()
 
@@ -73,9 +88,11 @@ type WorkerRoleConfig = InlineWorkerRoleConfig | ImportedWorkerRoleConfig
 
 @dataclass(frozen=True, slots=True)
 class WorkersConfig:
-    """Worker role entries in configuration order."""
+    """Worker role entries and shared worker files."""
 
     roles: tuple[WorkerRoleConfig, ...] = ()
+    root: Path = Path(WORKERS_ROOT)
+    shared: tuple[CatalogPath, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,10 +107,10 @@ class RepositoryConfig:
 class HarnessConfig:
     """Typed settings from a target checkout's harness configuration."""
 
-    skills: tuple[CatalogPath, ...] = ()
+    agents_md: AgentsMdConfig
+    skills: SkillsConfig = SkillsConfig()
     specifications: SpecificationsConfig = SpecificationsConfig()
     workflows: WorkflowsConfig = WorkflowsConfig()
-    agents_md: AgentsMdConfig | None = None
     codex: CodexConfig = CodexConfig()
     workers: WorkersConfig = WorkersConfig()
     repository: RepositoryConfig | None = None

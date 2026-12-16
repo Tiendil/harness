@@ -1,4 +1,4 @@
-"""Tests for source hashing and lock file persistence."""
+"""Tests for source discovery and lock file persistence."""
 
 import hashlib
 import json
@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from harness_tools.domain import ProjectPath
-from harness_tools.lock.entities import HarnessLock, Sha256Digest
-from harness_tools.lock.operations import hash_file, package_sources, read_lock, write_lock
+from harness_tools.domain import ProjectPath, Sha256Digest
+from harness_tools.lock.entities import HarnessLock
+from harness_tools.lock.operations import package_sources, read_lock, write_lock
 
 _FIRST_DIGEST = Sha256Digest(hashlib.sha256(b"first").hexdigest())
 _SECOND_DIGEST = Sha256Digest(hashlib.sha256(b"second").hexdigest())
@@ -31,23 +31,6 @@ class TestPackageSources:
     def test_missing_package_directory(self, tmp_path: Path) -> None:
         """Allow a source fixture containing no runtime package."""
         assert not package_sources(tmp_path)
-
-
-class TestHashFile:
-    """Verify the digest used by the manifest."""
-
-    def test_hashes_file_bytes(self, tmp_path: Path) -> None:
-        """Hash bytes without decoding or trimming them."""
-        path = tmp_path / "input"
-        content = b"\x00\xff\n"
-        path.write_bytes(content)
-
-        assert hash_file(path) == Sha256Digest(hashlib.sha256(content).hexdigest())
-
-    def test_missing_input(self, tmp_path: Path) -> None:
-        """Report a source file that was removed."""
-        with pytest.raises(FileNotFoundError):
-            hash_file(tmp_path / "missing")
 
 
 class TestReadLock:

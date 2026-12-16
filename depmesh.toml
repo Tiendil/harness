@@ -1,274 +1,131 @@
-version = 1
+version = 2
 
-[[relations]]
-id = "governed_by"
-description = "Specifications that apply to the artifact."
+[filesets]
+specifications = "@/specs/**/*.md | @/catalog/specs/**/*.md"
+meta_specs = '''
+  @/specs/meta/catalog.md
+  | @/specs/meta/content.md
+  | @/specs/meta/dictionary.md
+  | @/specs/meta/directories.md
+  | @/specs/meta/format.md
+  | @/specs/meta/language.md
+'''
+software_specs = '''
+  @/specs/behavior/**/*.md
+  | @/specs/harness_tools/**/*.md
+  | @/specs/programming/**/*.md
+  | @/specs/python/**/*.md
+  | @/specs/typescript/**/*.md
+  | @/catalog/specs/programming/**/*.md
+  | @/catalog/specs/python/**/*.md
+  | @/catalog/specs/typescript/**/*.md
+'''
 
-[[relations]]
-id = "governs"
+"spec.behavior.catalog" = "@/specs/behavior/catalog.md"
+"spec.behavior.cli" = "@/specs/behavior/cli.md"
+"spec.behavior.configuration" = "@/specs/behavior/configuration.md"
+"spec.harness_tools.modules_roles" = "@/specs/harness_tools/modules_and_roles.md"
+"spec.programming.code" = "@/specs/programming/code.md"
+"spec.programming.content" = "@/specs/programming/content.md"
+"spec.programming.errors" = "@/specs/programming/errors.md"
+"spec.programming.modules_roles" = "@/specs/programming/modules_and_roles.md"
+"spec.programming.tests" = "@/specs/programming/tests.md"
+"spec.python.exceptions" = "@/specs/python/errors.exceptions.md"
+"spec.python.language" = "@/specs/python/language.md"
+"spec.python.pytest" = "@/specs/python/libs/pytest.md"
+"spec.python.tests" = "@/specs/python/tests.md"
+
+"catalog.programming.dto" = "@/catalog/specs/programming/dto.md"
+"catalog.python.dto_foundation" = "@/catalog/specs/python/libs/pydantic.dto_foundation.md"
+"catalog.typescript.tests" = "@/catalog/specs/typescript/tests.md"
+"catalog.typescript.vitest" = "@/catalog/specs/typescript/libs/vitest.md"
+
+python_error_strategies = '''
+  @/catalog/specs/python/errors.exceptions.md
+  | @/catalog/specs/python/errors.results.md
+  | spec.python.exceptions
+'''
+
+# Use glob() for literal paths here so governs discovers only existing copies.
+# A missing copy can still be queried with governed_by.
+dto_specs = '''
+  glob("@/specs/programming/dto.md")
+  | glob("@/catalog/specs/programming/dto.md")
+'''
+pytest_specs = '''
+  glob("@/specs/python/libs/pytest.md")
+  | glob("@/catalog/specs/python/libs/pytest.md")
+'''
+test_specs = '''
+  pytest_specs
+  | glob("@/specs/python/tests.md")
+  | glob("@/specs/typescript/tests.md")
+  | glob("@/specs/typescript/libs/vitest.md")
+  | glob("@/catalog/specs/python/tests.md")
+  | glob("@/catalog/specs/typescript/tests.md")
+  | glob("@/catalog/specs/typescript/libs/vitest.md")
+'''
+
+harness_python = "@/harness_tools/**/*.py"
+harness_tests = "@/harness_tools/**/tests/**/*.py"
+harness_code_specs = '''
+  spec.harness_tools.modules_roles
+  | spec.programming.code
+  | spec.programming.errors
+  | spec.python.exceptions
+  | spec.python.language
+'''
+
+harness_config = "@/.harness/config.toml"
+harness_mise = "@/.harness/mise.toml"
+cli_module = "@/harness_tools/cli/**/*.py"
+project_module = "@/harness_tools/project/**/*.py"
+catalog_scope = '''
+  @/.harness/AGENTS.md.tera
+  | harness_config
+  | harness_mise
+  | @/.harness/version.lock
+  | @/harness_tools/agents_md/**/*.py
+  | @/harness_tools/catalog/**/*.py
+  | cli_module
+  | @/harness_tools/codex/**/*.py
+  | @/harness_tools/lock/**/*.py
+  | project_module
+'''
+configuration_scope = '''
+  harness_config
+  | @/harness_tools/catalog/domain.py
+  | @/harness_tools/agents_md/domain.py
+  | @/harness_tools/codex/settings.py
+  | project_module
+  | @/.harness/workers/presets/*.toml
+  | @/catalog/workers/presets/*.toml
+'''
+cli_scope = "harness_mise | @/harness_tools/__main__.py | cli_module"
+
+[relations.governs]
+reverse_id = "governed_by"
 description = "Artifacts governed by the specification."
+reverse_description = "Specifications that apply to the artifact."
 
-# Installed meta specifications govern both specification trees.
-[[rules]]
-relation = "governed_by"
-input = { type = "any", items = [
-  { type = "glob", pattern = "@/specs/**/*.md" },
-  { type = "glob", pattern = "@/catalog/specs/**/*.md" },
-] }
-output = { type = "list", artifacts = [
-  "@/specs/meta/catalog.md",
-  "@/specs/meta/content.md",
-  "@/specs/meta/dictionary.md",
-  "@/specs/meta/directories.md",
-  "@/specs/meta/format.md",
-  "@/specs/meta/language.md",
-] }
+rules = [
+  # Installed meta specifications govern both specification trees.
+  "meta_specs => specifications",
+  "spec.programming.content => software_specs",
+  "spec.programming.code => dto_specs",
+  "spec.programming.errors => python_error_strategies | spec.behavior.cli",
+  "catalog.programming.dto => catalog.python.dto_foundation",
+  "spec.programming.tests => test_specs",
+  "spec.python.tests => pytest_specs",
+  "catalog.typescript.tests => catalog.typescript.vitest",
 
-[[rules]]
-relation = "governs"
-input = { type = "one_of", artifacts = [
-  "@/specs/meta/catalog.md",
-  "@/specs/meta/content.md",
-  "@/specs/meta/dictionary.md",
-  "@/specs/meta/directories.md",
-  "@/specs/meta/format.md",
-  "@/specs/meta/language.md",
-] }
-output = { type = "union", items = [
-  { type = "files", pattern = "@/specs/**/*.md" },
-  { type = "files", pattern = "@/catalog/specs/**/*.md" },
-] }
+  # The harness tools and their colocated tests follow installed specifications.
+  "harness_code_specs => harness_python",
+  "spec.programming.tests | spec.python.tests | spec.python.pytest => harness_tests",
+  "spec.programming.modules_roles => spec.harness_tools.modules_roles",
 
-# Programming content requirements apply to software specifications.
-[[rules]]
-relation = "governed_by"
-input = { type = "any", items = [
-  { type = "glob", pattern = "@/specs/behavior/**/*.md" },
-  { type = "glob", pattern = "@/specs/harness_tools/**/*.md" },
-  { type = "glob", pattern = "@/specs/programming/**/*.md" },
-  { type = "glob", pattern = "@/specs/python/**/*.md" },
-  { type = "glob", pattern = "@/specs/typescript/**/*.md" },
-  { type = "glob", pattern = "@/catalog/specs/programming/**/*.md" },
-  { type = "glob", pattern = "@/catalog/specs/python/**/*.md" },
-  { type = "glob", pattern = "@/catalog/specs/typescript/**/*.md" },
-] }
-output = { type = "list", artifacts = ["@/specs/programming/content.md"] }
-
-[[rules]]
-relation = "governs"
-input = { type = "one_of", artifacts = ["@/specs/programming/content.md"] }
-output = { type = "union", items = [
-  { type = "files", pattern = "@/specs/behavior/**/*.md" },
-  { type = "files", pattern = "@/specs/harness_tools/**/*.md" },
-  { type = "files", pattern = "@/specs/programming/**/*.md" },
-  { type = "files", pattern = "@/specs/python/**/*.md" },
-  { type = "files", pattern = "@/specs/typescript/**/*.md" },
-  { type = "files", pattern = "@/catalog/specs/programming/**/*.md" },
-  { type = "files", pattern = "@/catalog/specs/python/**/*.md" },
-  { type = "files", pattern = "@/catalog/specs/typescript/**/*.md" },
-] }
-
-# DTO architecture follows the programming code conventions for typed boundaries.
-[[rules]]
-relation = "governed_by"
-input = { type = "one_of", artifacts = [
-  "@/specs/programming/dto.md",
-  "@/catalog/specs/programming/dto.md",
-] }
-output = { type = "list", artifacts = ["@/specs/programming/code.md"] }
-
-[[rules]]
-relation = "governs"
-input = { type = "one_of", artifacts = ["@/specs/programming/code.md"] }
-output = { type = "union", items = [
-  { type = "files", pattern = "@/specs/programming/dto.md" },
-  { type = "files", pattern = "@/catalog/specs/programming/dto.md" },
-] }
-
-# Shared error conventions govern both Python strategies and the local CLI error contract.
-[[rules]]
-relation = "governed_by"
-input = { type = "one_of", artifacts = [
-  "@/catalog/specs/python/errors.exceptions.md",
-  "@/catalog/specs/python/errors.results.md",
-  "@/specs/python/errors.exceptions.md",
-  "@/specs/behavior/cli.md",
-] }
-output = { type = "list", artifacts = ["@/specs/programming/errors.md"] }
-
-[[rules]]
-relation = "governs"
-input = { type = "one_of", artifacts = ["@/specs/programming/errors.md"] }
-output = { type = "list", artifacts = [
-  "@/catalog/specs/python/errors.exceptions.md",
-  "@/catalog/specs/python/errors.results.md",
-  "@/specs/python/errors.exceptions.md",
-  "@/specs/behavior/cli.md",
-] }
-
-# The Pydantic DTO foundation follows the shared DTO architecture.
-[[rules]]
-relation = "governed_by"
-input = { type = "one_of", artifacts = ["@/catalog/specs/python/libs/pydantic.dto_foundation.md"] }
-output = { type = "list", artifacts = ["@/catalog/specs/programming/dto.md"] }
-
-[[rules]]
-relation = "governs"
-input = { type = "one_of", artifacts = ["@/catalog/specs/programming/dto.md"] }
-output = { type = "list", artifacts = ["@/catalog/specs/python/libs/pydantic.dto_foundation.md"] }
-
-# Shared test conventions govern the language and framework test specifications.
-[[rules]]
-relation = "governed_by"
-input = { type = "one_of", artifacts = [
-  "@/specs/python/tests.md",
-  "@/specs/python/libs/pytest.md",
-  "@/specs/typescript/tests.md",
-  "@/specs/typescript/libs/vitest.md",
-  "@/catalog/specs/python/tests.md",
-  "@/catalog/specs/python/libs/pytest.md",
-  "@/catalog/specs/typescript/tests.md",
-  "@/catalog/specs/typescript/libs/vitest.md",
-] }
-output = { type = "list", artifacts = ["@/specs/programming/tests.md"] }
-
-[[rules]]
-relation = "governs"
-input = { type = "one_of", artifacts = ["@/specs/programming/tests.md"] }
-output = { type = "union", items = [
-  { type = "files", pattern = "@/specs/python/tests.md" },
-  { type = "files", pattern = "@/specs/python/libs/pytest.md" },
-  { type = "files", pattern = "@/specs/typescript/tests.md" },
-  { type = "files", pattern = "@/specs/typescript/libs/vitest.md" },
-  { type = "files", pattern = "@/catalog/specs/python/tests.md" },
-  { type = "files", pattern = "@/catalog/specs/python/libs/pytest.md" },
-  { type = "files", pattern = "@/catalog/specs/typescript/tests.md" },
-  { type = "files", pattern = "@/catalog/specs/typescript/libs/vitest.md" },
-] }
-
-# The pytest specification follows the Python test conventions.
-[[rules]]
-relation = "governed_by"
-input = { type = "one_of", artifacts = [
-  "@/specs/python/libs/pytest.md",
-  "@/catalog/specs/python/libs/pytest.md",
-] }
-output = { type = "list", artifacts = ["@/specs/python/tests.md"] }
-
-[[rules]]
-relation = "governs"
-input = { type = "one_of", artifacts = ["@/specs/python/tests.md"] }
-output = { type = "union", items = [
-  { type = "files", pattern = "@/specs/python/libs/pytest.md" },
-  { type = "files", pattern = "@/catalog/specs/python/libs/pytest.md" },
-] }
-
-# The Vitest specification follows the TypeScript test conventions.
-[[rules]]
-relation = "governed_by"
-input = { type = "one_of", artifacts = ["@/catalog/specs/typescript/libs/vitest.md"] }
-output = { type = "list", artifacts = ["@/catalog/specs/typescript/tests.md"] }
-
-[[rules]]
-relation = "governs"
-input = { type = "one_of", artifacts = ["@/catalog/specs/typescript/tests.md"] }
-output = { type = "list", artifacts = ["@/catalog/specs/typescript/libs/vitest.md"] }
-
-# The harness tools package follows the shared code and Python specifications.
-[[rules]]
-relation = "governed_by"
-input = { type = "glob", pattern = "@/harness_tools/**/*.py" }
-output = { type = "list", artifacts = [
-  "@/specs/harness_tools/modules_and_roles.md",
-  "@/specs/programming/code.md",
-  "@/specs/programming/errors.md",
-  "@/specs/python/errors.exceptions.md",
-  "@/specs/python/language.md",
-] }
-
-[[rules]]
-relation = "governs"
-input = { type = "one_of", artifacts = [
-  "@/specs/harness_tools/modules_and_roles.md",
-  "@/specs/programming/code.md",
-  "@/specs/programming/errors.md",
-  "@/specs/python/errors.exceptions.md",
-  "@/specs/python/language.md",
-] }
-output = { type = "files", pattern = "@/harness_tools/**/*.py" }
-
-# Colocated Python tests follow the installed testing specifications.
-[[rules]]
-relation = "governed_by"
-input = { type = "glob", pattern = "@/harness_tools/**/tests/**/*.py" }
-output = { type = "list", artifacts = [
-  "@/specs/programming/tests.md",
-  "@/specs/python/tests.md",
-  "@/specs/python/libs/pytest.md",
-] }
-
-[[rules]]
-relation = "governs"
-input = { type = "one_of", artifacts = [
-  "@/specs/programming/tests.md",
-  "@/specs/python/tests.md",
-  "@/specs/python/libs/pytest.md",
-] }
-output = { type = "files", pattern = "@/harness_tools/**/tests/**/*.py" }
-
-# The harness tools layout follows the shared module and role rules.
-[[rules]]
-relation = "governed_by"
-input = { type = "one_of", artifacts = ["@/specs/harness_tools/modules_and_roles.md"] }
-output = { type = "list", artifacts = ["@/specs/programming/modules_and_roles.md"] }
-
-[[rules]]
-relation = "governs"
-input = { type = "one_of", artifacts = ["@/specs/programming/modules_and_roles.md"] }
-output = { type = "list", artifacts = ["@/specs/harness_tools/modules_and_roles.md"] }
-
-# The configuration specification governs the schema, its consumers, and configured settings.
-[[rules]]
-relation = "governed_by"
-input = { type = "any", items = [
-  { type = "one_of", artifacts = [
-    "@/.harness/config.toml",
-    "@/harness_tools/catalog/domain.py",
-    "@/harness_tools/agents_md/domain.py",
-    "@/harness_tools/codex/settings.py",
-  ] },
-  { type = "glob", pattern = "@/harness_tools/project/**/*.py" },
-  { type = "glob", pattern = "@/catalog/workers/presets/*.toml" },
-] }
-output = { type = "list", artifacts = ["@/specs/behavior/configuration.md"] }
-
-[[rules]]
-relation = "governs"
-input = { type = "one_of", artifacts = ["@/specs/behavior/configuration.md"] }
-output = { type = "union", items = [
-  { type = "list", artifacts = [
-    "@/.harness/config.toml",
-    "@/harness_tools/catalog/domain.py",
-    "@/harness_tools/agents_md/domain.py",
-    "@/harness_tools/codex/settings.py",
-  ] },
-  { type = "files", pattern = "@/harness_tools/project/**/*.py" },
-  { type = "files", pattern = "@/catalog/workers/presets/*.toml" },
-] }
-
-# The CLI behavior specification governs both harness tools entry points.
-[[rules]]
-relation = "governed_by"
-input = { type = "any", items = [
-  { type = "one_of", artifacts = ["@/.harness/mise.toml", "@/harness_tools/__main__.py"] },
-  { type = "glob", pattern = "@/harness_tools/cli/**/*.py" },
-] }
-output = { type = "list", artifacts = ["@/specs/behavior/cli.md"] }
-
-[[rules]]
-relation = "governs"
-input = { type = "one_of", artifacts = ["@/specs/behavior/cli.md"] }
-output = { type = "union", items = [
-  { type = "list", artifacts = ["@/.harness/mise.toml", "@/harness_tools/__main__.py"] },
-  { type = "files", pattern = "@/harness_tools/cli/**/*.py" },
-] }
+  # Catalog synchronization governs selection, copying, generation, and source locks.
+  "spec.behavior.catalog => catalog_scope",
+  "spec.behavior.configuration => configuration_scope",
+  "spec.behavior.cli => cli_scope",
+]

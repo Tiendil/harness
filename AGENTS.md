@@ -84,6 +84,8 @@ These principles are your primary guide for making implementation decisions.
 
 - You MUST follow Simplicity-first principles.
 - Simplicity does not mean merging unrelated interfaces at any cost. Do not combine APIs when doing so introduces mutually exclusive optional arguments, invalid states, pervasive runtime branching, etc.
+- Agents MAY write tests first, write production code first, or alternate between the two.
+  Agents SHOULD choose the approach that best supports effective and convenient implementation of the task.
 
 ## Behavior
 
@@ -195,6 +197,7 @@ You MUST NOT perform the following operations without explicit instructions to d
 
 This index lists the available specifications and their goals.
 
+- `specs/behavior/catalog.md` — how a project installs shared harness content, edits its copies, and returns changes to the catalog.
 - `specs/behavior/cli.md` — the command-line interface for the shared harness tools.
 - `specs/behavior/configuration.md` — the project configuration accepted by the shared harness tools.
 - `specs/harness_tools/modules_and_roles.md` — the package layout, roles, and dependency rules for the shared harness tools.
@@ -203,7 +206,7 @@ This index lists the available specifications and their goals.
 - `specs/meta/dictionary.md` — conventions for project-level dictionaries and shared project terminology.
 - `specs/meta/directories.md` — conventions for organizing specification files into subject areas.
 - `specs/meta/format.md` — the structure and style conventions for specifications in this project.
-- `specs/meta/language.md` — language conventions for specifications and for written communication among agents and with the developer.
+- `specs/meta/language.md` — language conventions for project documentation, specifications, and written communication among agents and with the developer.
 - `specs/meta/project_areas.md` — the specification areas used by the shared harness.
 - `specs/programming/code.md` — conventions for program implementations.
 - `specs/programming/content.md` — content requirements for programming specifications.
@@ -223,26 +226,45 @@ You MUST run all listed tools on the host machine unless explicitly instructed t
 
 ### `mise`
 
-Use mise to discover and run project tasks. Project tasks tagged `agent` are available to agents, subject to all other project instructions and task-specific restrictions.
+Use mise to discover and run project tasks.
+All project instructions and task-specific restrictions apply.
 
-You MUST ask the developer for permission before running any other mise task or directly invoking any project script.
-Approved tasks and authorized workflows may run their configured scripts and child tasks; this does not authorize invoking those internals directly or bypassing this rule through a generic runner.
-Adding the `agent` tag to any other task requires developer approval.
+The following mise task tags define when agents may run a task.
 
-Run `mise tasks ls --no-global --hidden --tag agent` to inspect tagged task metadata.
+- `agent` — You MAY run the task within the scope of your assignment.
+- `agent-ask` — You MAY propose the task and MUST have explicit developer permission to run it.
+
+You MUST also have explicit developer permission to run any other mise task or directly invoke a project script.
+An explicit request from the developer counts as permission.
+Do not ask again if the developer has already authorized the operation.
+Permission covers only the requested operation.
+
+Approved tasks and authorized workflows may run their configured scripts and child tasks.
+This does not authorize invoking those internals directly or bypassing this rule through a generic runner.
+Adding either tag to a task requires developer approval.
+A task MUST NOT have both tags.
+
+Run `mise tasks ls --json --no-global --hidden --tag agent --tag agent-ask` to inspect task tags and sources.
 Pass task arguments after `--`, for example `mise run <task> -- <arguments>`.
 
-The following tasks are available to agents. This list includes task definitions within this repository and its vendored files:
+Both lists include tasks defined in this repository and its vendored files.
+
+#### Tasks tagged `agent`
 
 - `mise run harness:agents.md:generate` — Regenerate AGENTS.md
-- `mise run harness:generate` — Regenerate harness
-- `mise run harness:load` — Update shared harness
-- `mise run harness:lock:check` — Check for unapplied harness source changes
-- `mise run harness:skills:install` — Install shared harness skills
-- `mise run harness:specs:install` — Install selected shared harness specifications
+- `mise run harness:generate` — Regenerate AGENTS.md, Codex configuration and roles from project inputs
+- `mise run harness:lock:check` — Compare installed copies with the catalog and verify the harness source lock
 - `mise run harness:tools:build` — Build the harness tools development container image
 - `mise run harness:tools:run` — Run a command in the harness tools development container
 - `mise run test:harness-tools` — Run harness tools tests
+
+#### Tasks tagged `agent-ask`
+
+- `mise run harness:initialize` — Load the harness, install configured files, regenerate outputs and check the source lock
+- `mise run harness:install` — Install all configured files or a requested subset from the shared catalog
+- `mise run harness:load` — Update the shared harness checkout
+- `mise run harness:lock:record` — Record harness source hashes when installed copies match the catalog
+- `mise run harness:return` — Copy project edits back to the shared catalog for all configured files or a requested subset
 
 ### `donna`
 
@@ -277,9 +299,25 @@ Run the harness tools tests.
 
 Agents MUST use `depmesh` to discover dependency types supported by its configuration.
 
-The `governed_by` relation identifies the specifications that govern an artifact.
-Agents MUST read each returned specification in full before making decisions about the artifact, reviewing it, or changing it.
-Agents MUST follow the applicable requirements in those specifications.
+Agents SHOULD look for opportunities to improve dependency discovery through `depmesh`.
+
+When the project's structure or dependencies change, agents SHOULD review and update the `depmesh` configuration to maintain full coverage of dependencies within existing relations.
+
+Agents MUST obtain the developer's permission before adding a new relation.
+
+Agents SHOULD propose a new relation only when all of the following conditions hold.
+
+- The changes being made introduce a kind of dependency between files that is new to the project.
+- No existing relation represents this kind of dependency.
+- Discovering dependencies through the relation would help agents perform their work.
+- The relation is straightforward to express in `depmesh`.
+- Project contracts, conventions, or explicit declarations establish the relation.
+
+When in doubt about whether a new relation is warranted, agents SHOULD refrain from proposing it.
+
+Agents MUST run `depmesh -p llm dependencies @/path/to/artifact` before making decisions about the artifact, reviewing it, or changing it.
+`@/path/to/artifact` is a project root-relative path to the artifact being queried.
+Agents MUST follow the applicable requirements in returned relations.
 
 At the start of each work session, read the `depmesh` usage instructions for details:
 
@@ -364,7 +402,7 @@ This specification applies to the reusable specifications in `./catalog/specs/` 
 
 The canonical sources of reusable specifications MUST live under `./catalog/specs/`.
 The harness MUST install the shared specifications selected in its `.harness/config.toml` at their corresponding paths under `./specs/`.
-Authors MAY explicitly return edits from an installed copy to its canonical source.
+Installation, editing, and return of these specifications MUST follow the shared catalog synchronization rules in `./specs/behavior/catalog.md`.
 Specifications specific to the harness MUST live under `./specs/`.
 
 ## Specification roots
@@ -383,15 +421,16 @@ A specification used solely to govern the catalog MUST be referenced at its cano
 
 ## Goal of the document
 
-This document describes language conventions for specifications and for written communication among agents and with the developer.
+This document describes language conventions for project documentation, specifications, and written communication among agents and with the developer.
 
 ## Scope
 
-This specification applies to prose in specifications and to messages agents write to one another or to the developer.
+This specification applies to prose in project documentation and specifications.
+It also applies to messages agents write to one another or to the developer.
 
 ## Prose
 
-Prose SHOULD address its intended human readers and provide the context they need.
+Prose SHOULD give its primary readers the context they need.
 Prose SHOULD explain or reference project knowledge that readers need to understand or act on the text.
 Prose SHOULD use a limited vocabulary of familiar words and keep sentence structures simple.
 Prose SHOULD NOT use rare, ornate, invented, or needlessly formal wording when familiar wording conveys the intended meaning.
@@ -408,6 +447,12 @@ A sentence SHOULD name the actor when responsibility matters.
 Long noun phrases SHOULD be rewritten when they obscure relationships between components, actions, or properties.
 A sentence SHOULD repeat a name when a pronoun or other reference could identify more than one thing.
 
+Prose SHOULD use direct, affirmative phrasing by default.
+Agent instructions SHOULD state actions and their conditions directly.
+When humans are the primary readers, prose SHOULD use a direct contrast if both sides are accurate and the comparison helps readers recognize a problem, understand a tradeoff, or see why an action matters.
+
+Revisions SHOULD preserve the author's intended meaning and emphasis.
+
 Prose SHOULD state conditions, alternatives, and the order of actions explicitly where they affect interpretation.
 Prose SHOULD state quantities, units, and bounds precisely where they affect behavior.
 Distinctions such as “all” versus “some” or “either” versus “both” SHOULD be explicit where they affect behavior.
@@ -416,7 +461,7 @@ Vague qualifiers such as “fast,” “adequate,” or “normally” SHOULD be
 Prose SHOULD NOT use idioms, decorative metaphors, or promotional claims.
 Prose SHOULD NOT use rhetorical questions or filler.
 Prose SHOULD state uncertainty and missing information plainly where they affect interpretation.
-A specification or message MAY depart from these recommendations when doing so improves readability or when strict adherence would add little practical value.
+A document whose primary readers are humans MAY depart from these prose recommendations when doing so improves readability or when strict adherence offers those readers little practical value.
 
 ## Normative requirements
 
@@ -513,6 +558,12 @@ Code SHOULD use static exhaustiveness checking to verify that coverage when supp
 Callers MUST NOT rely on behavior outside the interface’s contract, including implementation details they can see in the source code or observe at runtime.
 
 A module MAY expose a public interface before it has production callers if a current requirement calls for the capability and direct tests verify the interface’s documented contract.
+
+### Visibility
+
+A code element's visibility MUST follow its intended interface contract.
+Private visibility MUST express an intentional restriction on use outside the element's owning scope.
+The absence of current external callers MUST NOT by itself justify private visibility.
 
 ## Types at module boundaries
 
@@ -663,6 +714,7 @@ A module MUST own the definitions and behavior specific to its responsibility.
 - `harness_tools.cli` owns the command-line interface, including argument parsing, command dispatch, and process exit status.
 - `harness_tools.codex` owns worker preset resolution and generation of Codex configuration and roles.
 - `harness_tools.core` owns shared domain-neutral technical functionality.
+  It owns `HarnessError`, the root exception for all harness tools.
 - `harness_tools.domain` owns shared harness concepts and rules.
 - `harness_tools.donna` owns interaction with Donna, including workflow discovery.
 - `harness_tools.lock` owns the harness lock input inventory, detects catalog drift, and checks and records `.harness/version.lock`.
@@ -677,7 +729,9 @@ Paths in role placement rules are relative to the source directory of the file's
 Each Python source file MUST have one of the following roles.
 
 - **Domain** — `domain.py` implements the rules and workflows owned by its module.
-- **Entities** — `entities.py` defines types and values that represent its module's concepts.
+- **Entities** — `entities.py` defines data types and values that represent its module's concepts.
+- **Errors** — A module MUST define its exception classes in `errors.py` at its package root, following `./specs/python/errors.exceptions.md`.
+  Harness exceptions MUST use single inheritance.
 - **Operations** — `operations.py` implements interactions with the filesystem and external tools.
 - **Settings** — `settings.py` defines how its module loads and validates its configuration.
 - **Tests** — Python files in the module's `tests` subpackage contain its tests and test support code.
@@ -690,6 +744,7 @@ Each Python source file MUST have one of the following roles.
 ## Permitted module and role pairs
 
 Every declared module MAY contain files with the Public, Private, and Tests roles.
+The `catalog`, `core`, `lock`, and `mise` modules MAY also use the Errors role.
 
 The following subpackages of `harness_tools` MAY also contain files with the listed roles.
 
@@ -712,7 +767,7 @@ A Public file that exposes a definition from another file in its own module MUST
 ### Role dependencies
 
 Role dependency rules apply when files with different roles belong directly to the same module.
-Within that scope, files with any role MAY import files with the Private role.
+Within that scope, files with any role MAY import files with the Errors or Private role.
 Other imports within that scope are allowed only when their direction is listed below.
 
 - Domain — Entities, Operations, and Settings.

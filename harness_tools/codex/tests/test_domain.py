@@ -6,10 +6,26 @@ from typing import cast
 
 import pytest
 
+from harness_tools.catalog import MissingInstalledFileError
 from harness_tools.codex import generate_config, generate_roles, input_paths
-from harness_tools.project import Checkout, HarnessConfig, ImportedWorkerRoleConfig, WorkersConfig
+from harness_tools.codex.domain import _role_input_paths
+from harness_tools.codex.entities import WorkerRole
+from harness_tools.project import (
+    AgentsMdConfig,
+    Checkout,
+    HarnessConfig,
+    ImportedWorkerRoleConfig,
+    WorkerRoleName,
+    WorkersConfig,
+)
 
 _PROJECT_CONFIG = ".harness/config.toml"
+_AGENTS_CONFIG = "[agents_md]\nfragments = []\n"
+_EDITOR_CONFIG = (
+    _AGENTS_CONFIG + '[workers]\nroot = "team"\n'
+    'shared = ["editor/worker.toml", "editor/description.md", "editor/instructions.md"]\n'
+    '[[workers.role]]\nimport = "team/editor/worker.toml"\n'
+)
 _CATALOG_CONFIG = "catalog/codex/config.toml"
 _CODEX_CONFIG = ".codex/config.toml"
 _AGENTS = ".codex/agents"
@@ -34,6 +50,19 @@ def _checkout(tmp_path: Path) -> Checkout:
     return Checkout(harness_root=harness, project_root=project)
 
 
+@pytest.fixture(name="editor_inputs")
+def _editor_inputs(checkout: Checkout) -> tuple[Path, Path]:
+    catalog = checkout.harness_root / "catalog/workers/editor"
+    installed = checkout.project_root / "team/editor"
+    catalog.mkdir(parents=True)
+    installed.mkdir(parents=True)
+    preset = 'name = "editor"\ndescription = { file = "description.md" }\nfragments = ["instructions.md"]\n'
+    (catalog / "worker.toml").write_text(preset, encoding="utf-8")
+    (catalog / "description.md").write_bytes(b"Editor")
+    (catalog / "instructions.md").write_bytes(b"Edit")
+    return catalog, installed
+
+
 @pytest.fixture(name="legacy_role")
 def _legacy_role(checkout: Checkout) -> Path:
     role = checkout.project_root / _AGENTS / "worker.toml"
@@ -50,10 +79,25 @@ def _legacy_role(checkout: Checkout) -> Path:
 class TestGenerateConfig:
     """Verify configuration overrides and shared server selection."""
 
+    def test_ignores_missing_worker_inputs(self, checkout: Checkout) -> None:
+        """Codex configuration generation does not consume worker presets."""
+        project = checkout.project_root
+        (project / _PROJECT_CONFIG).write_text(
+            _AGENTS_CONFIG + '[workers]\nshared = ["missing.toml"]\n'
+            '[[workers.role]]\nimport = ".harness/workers/missing.toml"\n',
+            encoding="utf-8",
+        )
+
+        generate_config(checkout)
+
+        assert _read_toml(project / _CODEX_CONFIG)["project_doc_max_bytes"] == 24
+
     def test_selects_shared_server_with_project_overrides(self, checkout: Checkout) -> None:
         """Enable the selected MCP server and apply the project settings."""
         project = checkout.project_root
-        (project / _PROJECT_CONFIG).write_text('[codex]\nenabled_mcp_servers = ["playwright"]\n', encoding="utf-8")
+        (project / _PROJECT_CONFIG).write_text(
+            _AGENTS_CONFIG + '[codex]\nenabled_mcp_servers = ["playwright"]\n', encoding="utf-8"
+        )
         (project / ".harness/codex").mkdir()
         (project / ".harness/codex/config.toml").write_text("project_doc_max_bytes = 57\n", encoding="utf-8")
 
@@ -68,11 +112,11 @@ class TestGenerateConfig:
         """Reject an unknown MCP server before writing the generated configuration."""
         project = checkout.project_root
         config = project / _PROJECT_CONFIG
-        config.write_text("[codex]\n", encoding="utf-8")
+        config.write_text(_AGENTS_CONFIG + "[codex]\n", encoding="utf-8")
         generate_config(checkout)
         destination = project / _CODEX_CONFIG
         original = destination.read_bytes()
-        config.write_text('[codex]\nenabled_mcp_servers = ["missing"]\n', encoding="utf-8")
+        config.write_text(_AGENTS_CONFIG + '[codex]\nenabled_mcp_servers = ["missing"]\n', encoding="utf-8")
 
         with pytest.raises(ValueError, match="missing"):
             generate_config(checkout)
@@ -80,8 +124,77 @@ class TestGenerateConfig:
         assert destination.read_bytes() == original
 
 
+class TestRoleInputPaths:
+    """Verify which resolved role fields require files."""
+
+    def test_collects_shared_files_once_across_roles(self) -> None:
+        """Collect each preset, file description and instruction once."""
+        preset = Path("worker.toml")
+        description = Path("description.md")
+        fragment = Path("instructions.md")
+        roles = [
+            WorkerRole(WorkerRoleName("editor"), description, (fragment,), preset),
+            WorkerRole(WorkerRoleName("reviewer"), "Review", (fragment,)),
+        ]
+
+        assert _role_input_paths(roles) == {preset, description, fragment}
+
+    def test_inline_text_requires_no_files(self) -> None:
+        """An inline role with no fragments needs no installed inputs."""
+        role = WorkerRole(WorkerRoleName("worker"), "Worker", ())
+
+        assert not _role_input_paths([role])
+
+
 class TestGenerateRoles:
     """Verify role outputs and protection of user-managed files."""
+
+    @pytest.mark.parametrize("missing", ["worker.toml", "description.md", "instructions.md"])
+    def test_requires_installed_preset_and_inherited_files(
+        self, checkout: Checkout, editor_inputs: tuple[Path, Path], missing: str
+    ) -> None:
+        """Identify the required shared copy before writing the role."""
+        project = checkout.project_root
+        (project / _PROJECT_CONFIG).write_text(_EDITOR_CONFIG, encoding="utf-8")
+        catalog, installed = editor_inputs
+        for source in catalog.iterdir():
+            if source.name != missing:
+                (installed / source.name).write_bytes(source.read_bytes())
+
+        with pytest.raises(MissingInstalledFileError) as error:
+            generate_roles(checkout)
+
+        assert error.value.catalog_path == Path("workers/editor") / missing
+        assert str(installed / missing) in str(error.value)
+        assert not (installed / missing).exists()
+        assert not (project / _AGENTS / "editor.toml").exists()
+
+    def test_repeated_generation_reads_edits_and_ignores_overridden_files(
+        self, checkout: Checkout, editor_inputs: tuple[Path, Path]
+    ) -> None:
+        """Use only the effective inputs without copying shared content in either direction."""
+        project = checkout.project_root
+        (project / _PROJECT_CONFIG).write_text(
+            _EDITOR_CONFIG + 'description = "Local editor"\nfragments = ["team/editor/active.md"]\n',
+            encoding="utf-8",
+        )
+        catalog, installed = editor_inputs
+        (catalog / "active.md").write_bytes(b"Catalog instruction")
+        (installed / "worker.toml").write_bytes((catalog / "worker.toml").read_bytes())
+        (installed / "active.md").write_bytes(b"Edited instruction")
+
+        for _ in range(2):
+            assert generate_roles(checkout) == 1
+            assert _read_toml(project / _AGENTS / "editor.toml") == {
+                "name": "editor",
+                "description": "Local editor",
+                "developer_instructions": "Edited instruction",
+            }
+
+        assert (installed / "active.md").read_bytes() == b"Edited instruction"
+        assert (catalog / "active.md").read_bytes() == b"Catalog instruction"
+        assert not (installed / "description.md").exists()
+        assert not (installed / "instructions.md").exists()
 
     def test_generated_role_has_current_header(self, checkout: Checkout) -> None:
         """Write the current ownership marker and regeneration instructions."""
@@ -105,7 +218,7 @@ class TestGenerateRoles:
 
     def test_removes_stale_role_with_legacy_marker(self, checkout: Checkout, legacy_role: Path) -> None:
         """Prune generated roles from before the marker changed if no longer configured."""
-        (checkout.project_root / _PROJECT_CONFIG).write_text("", encoding="utf-8")
+        (checkout.project_root / _PROJECT_CONFIG).write_text(_AGENTS_CONFIG, encoding="utf-8")
 
         assert generate_roles(checkout) == 0
         assert not legacy_role.exists()
@@ -123,7 +236,7 @@ class TestGenerateRoles:
         (presets / "first.md").write_text("First instruction\n", encoding="utf-8")
         (presets / "second.md").write_text("Second instruction\n", encoding="utf-8")
         (project / _PROJECT_CONFIG).write_text(
-            '[[workers.role]]\nimport = "presets/worker.toml"\nname = "editor"\n',
+            _AGENTS_CONFIG + '[[workers.role]]\nimport = "presets/worker.toml"\nname = "editor"\n',
             encoding="utf-8",
         )
 
@@ -140,7 +253,7 @@ class TestGenerateRoles:
         config = project / _PROJECT_CONFIG
         config.write_text(_inline_role("worker"), encoding="utf-8")
         generate_roles(checkout)
-        config.write_text("", encoding="utf-8")
+        config.write_text(_AGENTS_CONFIG, encoding="utf-8")
 
         assert generate_roles(checkout) == 0
         assert not (project / _AGENTS / "worker.toml").exists()
@@ -148,7 +261,7 @@ class TestGenerateRoles:
     @pytest.mark.parametrize(
         ("invalid_section", "message"),
         [
-            ("skills = [1]\n", "skills"),
+            ("[skills]\nshared = [1]\n", "skills"),
             ('[workflows]\nroot = "../outside"\n', "root"),
         ],
     )
@@ -187,6 +300,44 @@ class TestGenerateRoles:
 class TestInputPaths:
     """Verify the Codex sources included in a lock."""
 
+    def test_skips_only_known_missing_inputs(self, checkout: Checkout) -> None:
+        """Retain available roles and their inputs when another selected preset is missing."""
+        project = checkout.project_root
+        preset = project / "presets/editor.toml"
+        preset.parent.mkdir()
+        preset.write_text(
+            'name = "editor"\ndescription = { file = "../description.md" }\n'
+            'fragments = ["../missing.md", "../available.md"]\n',
+            encoding="utf-8",
+        )
+        (project / "available.md").write_bytes(b"Available")
+        config = HarnessConfig(
+            agents_md=AgentsMdConfig(fragments=()),
+            workers=WorkersConfig(
+                roles=(
+                    ImportedWorkerRoleConfig(preset=Path("presets/missing.toml")),
+                    ImportedWorkerRoleConfig(preset=Path("presets/editor.toml")),
+                ),
+            ),
+        )
+        missing = {project / "presets/missing.toml", project / "description.md", project / "missing.md"}
+
+        assert set(input_paths(checkout, config, missing)) == {
+            checkout.harness_root / _CATALOG_CONFIG,
+            preset,
+            project / "available.md",
+        }
+
+    def test_missing_local_preset_still_fails(self, checkout: Checkout) -> None:
+        """Keep validation strict for missing paths outside the reported catalog pairs."""
+        config = HarnessConfig(
+            agents_md=AgentsMdConfig(fragments=()),
+            workers=WorkersConfig(roles=(ImportedWorkerRoleConfig(preset=Path("local.toml")),)),
+        )
+
+        with pytest.raises(ValueError, match=r"local\.toml"):
+            input_paths(checkout, config, {checkout.project_root / "shared.toml"})
+
     def test_includes_preset_and_effective_inputs(self, checkout: Checkout) -> None:
         """Use an overridden fragment list instead of the preset's list."""
         project = checkout.project_root
@@ -198,6 +349,7 @@ class TestInputPaths:
         (project / "description.md").write_text("This worker\n", encoding="utf-8")
         (project / "overridden.md").write_text("Used as an input\n", encoding="utf-8")
         config = HarnessConfig(
+            agents_md=AgentsMdConfig(fragments=()),
             workers=WorkersConfig(
                 roles=(ImportedWorkerRoleConfig(preset=Path("preset.toml"), fragments=(Path("overridden.md"),)),),
             ),
@@ -216,11 +368,11 @@ class TestInputPaths:
         overrides.parent.mkdir()
         overrides.write_text("project_doc_max_bytes = 57\n", encoding="utf-8")
 
-        assert overrides in input_paths(checkout, HarnessConfig())
+        assert overrides in input_paths(checkout, HarnessConfig(agents_md=AgentsMdConfig(fragments=())))
 
 
 def _inline_role(name: str) -> str:
-    return f'[[workers.role]]\nname = "{name}"\ndescription = "Worker"\nfragments = []\n'
+    return _AGENTS_CONFIG + f'[[workers.role]]\nname = "{name}"\ndescription = "Worker"\nfragments = []\n'
 
 
 def _read_toml(path: Path) -> dict[str, object]:
