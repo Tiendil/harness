@@ -68,7 +68,12 @@ def _parse_arguments() -> _Arguments:
     sync_commands = sync.add_subparsers(dest="direction", required=True)
     install = sync_commands.add_parser(CopyDirection.INSTALL, help="Install shared assets.")
     install.set_defaults(restore_deleted=False)
-    publish = sync_commands.add_parser(CopyDirection.RETURN, help="Copy edited assets back.", allow_abbrev=False)
+    publish = sync_commands.add_parser(
+        CopyDirection.RETURN,
+        help="Copy edited assets back.",
+        description="Returning a skill directory selects all local files under it, including new files.",
+        allow_abbrev=False,
+    )
     publish.add_argument(
         "--restore-deleted",
         action="store_true",

@@ -33,8 +33,8 @@ An explicit file selection MUST include the file even if it exists only in the t
 
 A directory selection MUST include all files under that catalog directory.
 It MUST retain previously synchronized pairs whose catalog files have disappeared while their target files remain.
-To share a new target file inside a selected directory, the project MUST name the file explicitly in the configuration.
-For example, selecting the skill directory `session` leaves a new local file `session/guide.md` project-owned until the project adds `session/guide.md` to `skills.shared`.
+A skill selection MUST also include all files under the corresponding target directory, even when the skill exists only in the target checkout.
+For specifications and workflow fragments, the project MUST name each new target file explicitly to share it.
 
 ## Generation
 
@@ -79,8 +79,7 @@ When a previously synchronized catalog file is missing, ordinary return MUST fai
 The developer can resolve the conflict in one of three ways.
 
 - Accept the deletion by removing the target copy, its references, and any explicit selection of that file.
-- Keep the target copy project-owned by removing it from the shared selection.
-  If a directory still selects the file, narrow that selection.
+- Keep the target copy project-owned by changing the selection so it no longer covers the file.
 - Restore the catalog file from the target copy using the [explicit restoration option](cli.md).
 
 Restoration MUST apply only to explicitly named, previously synchronized files that remain selected and exist only in the target checkout.

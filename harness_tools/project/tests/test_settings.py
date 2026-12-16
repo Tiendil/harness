@@ -28,6 +28,7 @@ from harness_tools.project.settings import (
     _skills,
     _specifications,
     _validate_shared_files,
+    _validate_shared_skills,
     _workers,
     _workflows,
 )
@@ -112,6 +113,9 @@ class TestReadConfig:
             config = root / ".harness/config.toml"
             config.parent.mkdir(parents=True)
             config.write_text(_AGENTS_CONFIG + f'[skills]\nshared = ["{name}"]\n', encoding="utf-8")
+            skill = root / ".agents/skills" / name
+            skill.mkdir(parents=True)
+            (skill / "SKILL.md").write_bytes(b"Skill")
 
         checkout = Checkout(harness_root=harness, project_root=target)
 
@@ -155,6 +159,12 @@ class TestReadConfig:
     def test_loads_all_configured_sections(self, tmp_path: Path) -> None:
         """Parse the complete configuration into typed values."""
         checkout = _checkout_with_config(tmp_path, _FULL_CONFIGURATION)
+        for skill in (
+            checkout.harness_root / "catalog/skills/session",
+            checkout.project_root / "tools/skills/research",
+        ):
+            skill.mkdir(parents=True)
+            (skill / "SKILL.md").write_bytes(b"Skill")
 
         assert read_config(checkout) == HarnessConfig(
             skills=SkillsConfig(root=Path("tools/skills"), shared=(CatalogPath("session"), CatalogPath("research"))),
@@ -189,6 +199,19 @@ class TestReadConfig:
             ),
             repository=RepositoryConfig(url="https://example.test/harness.git", ref="main"),
         )
+
+    def test_rejects_an_individual_skill_file(self, tmp_path: Path) -> None:
+        """Report a skill file selection before any operation uses the configuration."""
+        checkout = _checkout_with_config(tmp_path, _AGENTS_CONFIG + '[skills]\nshared = ["session/SKILL.md"]\n')
+        skill = checkout.harness_root / "catalog/skills/session"
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_bytes(b"Skill")
+
+        with pytest.raises(HarnessError) as error:
+            read_config(checkout)
+
+        assert "skills.shared" in str(error.value)
+        assert "session/SKILL.md" in str(error.value)
 
     def test_imported_role_without_overrides(self, tmp_path: Path) -> None:
         """Leave omitted overrides unset so Codex can inherit the preset values."""
@@ -291,17 +314,46 @@ class TestValidateSharedFiles:
         assert f"{section}.shared" in str(error.value)
         assert "nested/group" in str(error.value)
 
-    def test_accepts_new_extensionless_files_and_skill_directories(self, tmp_path: Path) -> None:
-        """Leave filenames unrestricted and allow an entire skill to be selected."""
+    def test_accepts_new_extensionless_files(self, tmp_path: Path) -> None:
+        """Leave filenames unrestricted for shared file selections."""
         checkout = _checkout_with_config(tmp_path, _AGENTS_CONFIG)
-        (checkout.harness_root / "catalog/skills/session").mkdir(parents=True)
         config = HarnessConfig(
             agents_md=AgentsMdConfig(fragments=(), shared=(CatalogPath("notes"),)),
             workers=WorkersConfig(shared=(CatalogPath("roles/editor"),)),
-            skills=SkillsConfig(shared=(CatalogPath("session"),)),
         )
 
         _validate_shared_files(checkout, config)
+
+
+class TestValidateSharedSkills:
+    """Verify skill directories on either side of synchronization."""
+
+    @pytest.mark.parametrize("side", ["catalog", "target"])
+    def test_accepts_a_skill_on_one_side(self, tmp_path: Path, side: str) -> None:
+        """A skill can be installed or returned before a second copy exists."""
+        checkout = _checkout_with_config(tmp_path, _AGENTS_CONFIG)
+        skills = SkillsConfig(root=Path("custom"), shared=(CatalogPath("session"),))
+        root = checkout.harness_root / "catalog/skills" if side == "catalog" else checkout.project_root / skills.root
+        (root / "session").mkdir(parents=True)
+        (root / "session/SKILL.md").write_bytes(b"Skill")
+
+        _validate_shared_skills(checkout, skills)
+
+    @pytest.mark.parametrize("name", ["missing", "group", "empty"])
+    def test_requires_a_direct_skill_file(self, tmp_path: Path, name: str) -> None:
+        """A nested skill or a directory named SKILL.md does not identify a skill."""
+        checkout = _checkout_with_config(tmp_path, _AGENTS_CONFIG)
+        root = checkout.project_root / ".agents/skills"
+        (root / "group/session").mkdir(parents=True)
+        (root / "group/session/SKILL.md").write_bytes(b"Skill")
+        (root / "empty/SKILL.md").mkdir(parents=True)
+
+        with pytest.raises(HarnessError) as error:
+            _validate_shared_skills(checkout, SkillsConfig(shared=(CatalogPath(name),)))
+
+        assert "skills.shared" in str(error.value)
+        assert "SKILL.md" in str(error.value)
+        assert name in str(error.value)
 
 
 class TestSpecifications:  # pylint: disable=too-few-public-methods

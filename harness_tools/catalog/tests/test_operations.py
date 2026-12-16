@@ -7,7 +7,14 @@ import pytest
 
 from harness_tools.catalog.entities import CatalogCollectionMapping, CatalogFileMapping, CopyDirection
 from harness_tools.catalog.errors import InvalidCatalogMappingError
-from harness_tools.catalog.operations import _directory_files, _validate_path, copy_pair, is_paired, selection_files
+from harness_tools.catalog.operations import (
+    _directory_files,
+    _retained_files,
+    _validate_path,
+    copy_pair,
+    is_paired,
+    selection_files,
+)
 from harness_tools.domain import Sha256Digest
 from harness_tools.project import CatalogPath
 
@@ -50,16 +57,48 @@ class TestIsPaired:  # pylint: disable=too-few-public-methods
 class TestDirectoryFiles:
     """Verify which files a selected directory contributes to the mapping."""
 
-    def test_yields_existing_catalog_file_once_with_a_baseline(self, selection: CatalogCollectionMapping) -> None:
-        """A recorded file still present in the catalog belongs to the directory once."""
+    def test_includes_files_from_both_directories_once(self, selection: CatalogCollectionMapping) -> None:
+        """Include new resources from either checkout and pair the shared file once."""
+        source = selection.source_directory / "selected"
+        installed = selection.installed_directory / "selected"
+        for root in (source, installed):
+            (root / "SKILL.md").write_bytes(b"Skill")
+        (source / "guide.md").write_bytes(b"Guide")
+        (installed / "assets").mkdir()
+        (installed / "assets/template.txt").write_bytes(b"Template")
+
+        pairs = tuple(_directory_files(CatalogFileMapping(source, installed), {}, include_target_files=True))
+
+        names = ("SKILL.md", "guide.md", "assets/template.txt")
+        assert len(pairs) == len(names)
+        assert set(pairs) == {CatalogFileMapping(source / name, installed / name) for name in names}
+
+    @pytest.mark.parametrize("in_catalog", [False, True])
+    def test_includes_a_recorded_pair_once(self, selection: CatalogCollectionMapping, in_catalog: bool) -> None:
+        """Ordinary directory selections include both current and retained pairs exactly once."""
         directory = CatalogFileMapping(
             selection.source_directory / "selected", selection.installed_directory / "selected"
         )
         pair = CatalogFileMapping(directory.source / "file", directory.installed / "file")
-        pair.source.write_bytes(b"Original")
+        if in_catalog:
+            pair.source.write_bytes(b"Original")
         pair.installed.write_bytes(b"Original")
 
         assert tuple(_directory_files(directory, {pair.source: _DIGEST, pair.installed: _DIGEST})) == (pair,)
+
+
+class TestRetainedFiles:
+    """Verify which recorded pairs survive catalog deletions."""
+
+    def test_excludes_files_still_in_the_catalog(self, selection: CatalogCollectionMapping) -> None:
+        """An existing catalog file already belongs to the directory selection."""
+        source = selection.source_directory / "selected"
+        installed = selection.installed_directory / "selected"
+        for root in (source, installed):
+            (root / "file").write_bytes(b"Original")
+        recorded = {source / "file": _DIGEST, installed / "file": _DIGEST}
+
+        assert not tuple(_retained_files(CatalogFileMapping(source, installed), recorded))
 
     def test_retains_only_previously_synchronized_target_files(self, selection: CatalogCollectionMapping) -> None:
         """Only matching recorded digests identify shared files removed from the catalog."""
@@ -75,7 +114,7 @@ class TestDirectoryFiles:
             installed / "gone": _DIGEST,
         }
 
-        assert tuple(_directory_files(CatalogFileMapping(source, installed), recorded)) == (
+        assert tuple(_retained_files(CatalogFileMapping(source, installed), recorded)) == (
             CatalogFileMapping(source / "shared", installed / "shared"),
         )
 
@@ -102,6 +141,19 @@ class TestValidatePath:
 
 class TestSelectionFiles:
     """Verify that paths are checked during selection expansion."""
+
+    def test_rejects_an_external_link_in_a_new_local_skill(self, tmp_path: Path) -> None:
+        """A resource discovered only on the target side must stay inside the installation root."""
+        installed = tmp_path / "custom"
+        selection = CatalogCollectionMapping(tmp_path / "catalog/skills", installed, (CatalogPath("session"),))
+        (installed / "session/assets").mkdir(parents=True)
+        (installed / "session/SKILL.md").write_bytes(b"Skill")
+        outside = tmp_path / "outside.txt"
+        outside.write_bytes(b"Unrelated")
+        (installed / "session/assets/link.txt").symlink_to(outside)
+
+        with pytest.raises(InvalidCatalogMappingError):
+            tuple(selection_files(selection, {}))
 
     def test_empty_directory_has_no_pairs(self, selection: CatalogCollectionMapping) -> None:
         """An empty catalog directory leaves a local file unselected."""

@@ -6,7 +6,7 @@ from pathlib import Path
 from harness_tools.catalog.entities import CatalogCollectionMapping, CatalogFileMapping, CopyDirection
 from harness_tools.catalog.errors import InvalidCatalogMappingError
 from harness_tools.core import copy_file, find_files
-from harness_tools.domain import Sha256Digest
+from harness_tools.domain import AssetKind, Sha256Digest
 
 
 def is_paired(pair: CatalogFileMapping, recorded: Mapping[Path, Sha256Digest]) -> bool:
@@ -19,15 +19,10 @@ def _validate_path(path: Path, root: Path) -> None:
         raise InvalidCatalogMappingError(f"{path} resolves outside {root}")
 
 
-def _directory_files(
+def _retained_files(
     directory: CatalogFileMapping, recorded: Mapping[Path, Sha256Digest]
 ) -> Iterator[CatalogFileMapping]:
-    yield from (
-        CatalogFileMapping(source, directory.installed / source.relative_to(directory.source))
-        for source in find_files(directory.source, "*")
-    )
-
-    # A target-only file belongs to this directory selection only if the lock paired it.
+    """Keep previously synchronized files whose catalog copies have disappeared."""
     for source in recorded:
         if not source.is_relative_to(directory.source) or ".." in source.parts or source.exists():
             continue
@@ -36,19 +31,32 @@ def _directory_files(
             yield pair
 
 
+def _directory_files(
+    directory: CatalogFileMapping, recorded: Mapping[Path, Sha256Digest], *, include_target_files: bool = False
+) -> Iterator[CatalogFileMapping]:
+    roots = (directory.source, directory.installed) if include_target_files else (directory.source,)
+    paths = {path.relative_to(root) for root in roots for path in find_files(root, "*")}
+    for path in sorted(paths, key=Path.as_posix):
+        yield CatalogFileMapping(directory.source / path, directory.installed / path)
+
+    if not include_target_files:
+        yield from _retained_files(directory, recorded)
+
+
 def selection_files(
     selection: CatalogCollectionMapping, recorded: Mapping[Path, Sha256Digest]
 ) -> Iterator[CatalogFileMapping]:
-    """Expand selections from the catalog and the lock without scanning the target tree."""
+    """Include new target files only for whole skills."""
+    is_skill = selection.source_directory.name == AssetKind.SKILLS
     for name in selection.names:
         entry = CatalogFileMapping(selection.source_directory / name, selection.installed_directory / name)
         _validate_path(entry.source, selection.source_directory)
         _validate_path(entry.installed, selection.installed_directory)
         target_only_directory = not entry.source.exists() and entry.installed.is_dir()
-        if not (entry.source.is_dir() or target_only_directory):
+        if not (is_skill or entry.source.is_dir() or target_only_directory):
             yield entry
             continue
-        for pair in _directory_files(entry, recorded):
+        for pair in _directory_files(entry, recorded, include_target_files=is_skill):
             _validate_path(pair.source, selection.source_directory)
             _validate_path(pair.installed, selection.installed_directory)
             yield pair
