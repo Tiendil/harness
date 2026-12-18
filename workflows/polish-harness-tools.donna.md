@@ -120,8 +120,6 @@ kind = "donna.lib.request_action"
 
 {{ donna.lib.include("@/.harness/workflows/polish/python/tach.md") }}
 
-Follow the module boundaries in `specs/harness_tools/modules_and_roles.md`.
-Once all findings are resolved, rerun the checks.
 {{ donna.lib.goto("check_isort") }}
 
 ## Check unused imports and variables with autoflake
