@@ -7,6 +7,8 @@ If a parent action request asks you to run a child workflow, complete the child 
 Do not run workflows on your own initiative.
 
 When you run Donna workflows: Donna controls workflow state and execution flow, you follow the instructions provided by Donna.
+In a `complete-action-request` command, replace `<action-request-id>` with the `action_request_id` from the same action request cell.
+Keep the other arguments unchanged.
 
 Run `donna -p llm skill usage` when:
 
