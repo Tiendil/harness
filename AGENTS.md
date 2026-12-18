@@ -285,7 +285,8 @@ Both lists include tasks defined in this repository and its vendored files.
 
 Use Donna to run project-local deterministic workflows.
 
-Run Donna workflows only when explicitly instructed to do so by the developer or by the project instructions.
+Run Donna workflows only when explicitly instructed by the developer, project instructions, or an active Donna workflow.
+If a parent action request asks you to run a child workflow, complete the child workflow before completing the parent action request.
 Do not run workflows on your own initiative.
 
 When you run Donna workflows: Donna controls workflow state and execution flow, you follow the instructions provided by Donna.
