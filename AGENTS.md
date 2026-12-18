@@ -779,8 +779,9 @@ Dependency rules apply to direct Python imports between files with different rol
 
 ### Public interfaces
 
-An import from another module MUST use that module's Public interface.
+An import of production code from another module MUST use that module's Public interface.
 A Public file that exposes a definition from another file in its own module MUST re-export the definition directly.
+A module exposes test helpers to other modules' tests through its `tests` subpackage.
 
 ### Role dependencies
 
@@ -817,8 +818,9 @@ Names other than `harness_tools` refer to its subpackages.
 
 ### Module dependencies
 
+Only direct imports from production code count as module dependencies.
 A module dependency MUST go to a module of the same kind or a lower kind.
-The layers in `tach.toml` MUST follow the kind membership and order defined above.
+The production layers in `tach.toml` MUST follow the kind membership and order defined above.
 Each permitted direct module dependency MUST be declared explicitly in `tach.toml`.
 The startup module `harness_tools` MAY depend only on `harness_tools.cli`.
 

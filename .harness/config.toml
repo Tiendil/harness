@@ -27,6 +27,7 @@ fragments = [
   "polish/conventions.md",
   "polish/python/flake8.md",
   "polish/python/mypy.md",
+  "polish/python/tach.md",
 ]
 
 [codex]

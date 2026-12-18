@@ -4,6 +4,7 @@ layers_explicit_depends_on = true
 forbid_circular_dependencies = true
 
 layers = [
+    "meta-tests",
     "edge",
     "coordination",
     "domain_level",
@@ -15,6 +16,11 @@ layers = [
 path = "harness_tools"
 depends_on = ["harness_tools.cli"]
 layer = "edge"
+
+[[modules]]
+path = "harness_tools.**.tests"
+depends_on = ["harness_tools", "harness_tools.**", "harness_tools.**.tests"]
+layer = "meta-tests"
 
 [[modules]]
 path = "harness_tools.cli"
