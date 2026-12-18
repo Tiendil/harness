@@ -301,7 +301,7 @@ Run `donna -p llm skill usage` when:
 
 Run `donna -p llm new-session` when the developer explicitly instructs you to start a new **Donna** session.
 
-After adding, editing, moving, or deleting a Donna workflow, run `mise run harness:agents.md:generate` and review the regenerated `AGENTS.md`.
+After adding, editing, moving, or deleting a Donna workflow, run `mise run harness:generate` and review the regenerated `AGENTS.md`.
 
 Here is a list of available workflows.
 
