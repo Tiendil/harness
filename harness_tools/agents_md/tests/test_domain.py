@@ -76,7 +76,7 @@ class TestGenerate:
         """Report a selected specification missing from the index even when it is not embedded."""
         project = checkout.project_root
         (project / _PROJECT_CONFIG).write_text(
-            '[agents_md]\nfragments = []\n[specifications]\nroot = "docs"\nspecs = ["shared.md"]\n',
+            '[agents_md]\nfragments = []\n[specifications]\nroot = "docs"\nshared = ["shared.md"]\n',
             encoding="utf-8",
         )
         source = checkout.harness_root / "catalog/specs/shared.md"

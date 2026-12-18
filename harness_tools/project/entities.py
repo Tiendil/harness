@@ -27,7 +27,7 @@ class SpecificationsConfig:
     """Shared specification selections and their installation root."""
 
     root: Path = Path(SPECIFICATIONS_ROOT)
-    specs: tuple[CatalogPath, ...] = ()
+    shared: tuple[CatalogPath, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,7 +35,7 @@ class WorkflowsConfig:
     """Shared workflow fragment selections and their installation root."""
 
     root: Path = Path(WORKFLOWS_ROOT)
-    fragments: tuple[CatalogPath, ...] = ()
+    shared: tuple[CatalogPath, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

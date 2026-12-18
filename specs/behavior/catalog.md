@@ -31,10 +31,8 @@ The harness MUST use the same file pairs for installation, return, and lock veri
 It MUST process each pair once, even when selections overlap.
 An explicit file selection MUST include the file even if it exists only in the target checkout.
 
-A directory selection MUST include all files under that catalog directory.
-It MUST retain previously synchronized pairs whose catalog files have disappeared while their target files remain.
-A skill selection MUST also include all files under the corresponding target directory, even when the skill exists only in the target checkout.
-For specifications and workflow fragments, the project MUST name each new target file explicitly to share it.
+A skill selection MUST include every file under the selected skill directory in either checkout, including new files present only in the target checkout.
+Outside shared skills, the project MUST list each file explicitly to share it.
 
 ## Generation
 

@@ -14,9 +14,9 @@ from harness_tools.project import LOCK_PATH, CatalogPath, Checkout, HarnessConfi
 def _configured_selection(config: HarnessConfig, kind: AssetKind) -> tuple[tuple[CatalogPath, ...], Path]:
     match kind:
         case AssetKind.SPECS:
-            return config.specifications.specs, config.specifications.root
+            return config.specifications.shared, config.specifications.root
         case AssetKind.WORKFLOWS:
-            return config.workflows.fragments, config.workflows.root
+            return config.workflows.shared, config.workflows.root
         case AssetKind.SKILLS:
             return config.skills.shared, config.skills.root
         case AssetKind.AGENTS_MD:
@@ -53,7 +53,7 @@ def catalog_selections(
 def generation_pairs(checkout: Checkout, config: HarnessConfig, kind: AssetKind) -> Iterator[CatalogFileMapping]:
     """Map one generator's selected inputs without consulting the source lock."""
     for selection in catalog_selections(checkout, config, (kind,)):
-        yield from selection_files(selection, {})
+        yield from selection_files(selection)
 
 
 def validate_installed_inputs(
@@ -110,15 +110,11 @@ def _validate_mappings(catalog: Path, pairs: tuple[CatalogFileMapping, ...]) -> 
         _validate_pair(catalog, pair, occupied)
 
 
-def file_pairs(
-    checkout: Checkout,
-    config: HarnessConfig,
-    recorded: Mapping[Path, Sha256Digest],
-) -> tuple[CatalogFileMapping, ...]:
+def file_pairs(checkout: Checkout, config: HarnessConfig) -> tuple[CatalogFileMapping, ...]:
     """Resolve and validate each distinct pair once in selection order."""
     selections = catalog_selections(checkout, config)
     unique: dict[CatalogFileMapping, None] = dict.fromkeys(
-        pair for selection in selections for pair in selection_files(selection, recorded)
+        pair for selection in selections for pair in selection_files(selection)
     )
     pairs = tuple(unique)
     # Even a single-collection install must respect the other collections' destinations.
@@ -224,7 +220,7 @@ def sync_catalog(
 ) -> None:
     """Check all requested files before copying any of them."""
     config = read_config(checkout)
-    pairs = file_pairs(checkout, config, recorded)
+    pairs = file_pairs(checkout, config)
     pending = []
     conflicts = []
     for pair in _requested_pairs(checkout.harness_root / "catalog", pairs, artifacts, config):
@@ -257,7 +253,7 @@ def restore_deleted(checkout: Checkout, artifacts: tuple[Path, ...], recorded: M
         raise InvalidCatalogMappingError("--restore-deleted requires at least one catalog-relative file path")
 
     catalog = checkout.harness_root / "catalog"
-    pairs = file_pairs(checkout, read_config(checkout), recorded)
+    pairs = file_pairs(checkout, read_config(checkout))
     selected = {pair.source.relative_to(catalog): pair for pair in pairs}
     requested: dict[Path, None] = dict.fromkeys(artifacts)
     pending = [selected[path] for path in requested if path in selected]

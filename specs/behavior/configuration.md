@@ -13,6 +13,10 @@ This specification applies to `.harness/config.toml`, worker role presets, and c
 Whenever a harness tools operation reads `.harness/config.toml`, it MUST validate all supported configuration fields before using any of them.
 This requirement applies even when the operation uses only one configuration section.
 The loader MUST reject a configuration that omits any required table or field.
+The loader MUST reject unknown keys and unexpected value types at every level of the configuration and in worker presets.
+Configuration errors MUST identify the affected file.
+An error for an unknown key MUST also identify the key and its location in that file.
+For the retired keys `specifications.specs` and `workflows.fragments`, the error MUST name the corresponding `shared` field.
 The loader MUST supply the specified defaults for omitted optional fields.
 Referenced content files and worker presets MUST be resolved by the operation that consumes them.
 
@@ -27,11 +31,11 @@ Comments identify required tables and the fields required when a table is presen
 ```toml
 [specifications]
 root = "specs"  # Installation root path.
-specs = []      # Array of catalog specification paths.
+shared = []     # Array of catalog specification file paths.
 
 [workflows]
 root = ".harness/workflows"  # Installation root path.
-fragments = []              # Array of catalog workflow fragment paths.
+shared = []                 # Array of catalog workflow fragment file paths.
 
 [skills]
 root = ".agents/skills"
@@ -61,24 +65,23 @@ Path strings in configuration arrays MUST be non-empty.
 
 ## Catalog selections
 
-The harness MUST determine ownership for [shared catalog synchronization](catalog.md) from the following selections.
+The harness MUST use each table's `shared` field to select artifacts for [shared catalog synchronization](catalog.md).
 Each table's `root` sets the installation directory in the target checkout.
 
-| Table | Selection field | Directory in the shared harness |
+| Table | Each entry in `shared` | Directory in the shared harness |
 | --- | --- | --- |
-| `[specifications]` | `specs` | `catalog/specs/` |
-| `[workflows]` | `fragments` | `catalog/workflows/` |
-| `[skills]` | `shared` | `catalog/skills/` |
-| `[agents_md]` | `shared` | `catalog/agents.md.d/` |
-| `[workers]` | `shared` | `catalog/workers/` |
+| `[specifications]` | Specification file | `catalog/specs/` |
+| `[workflows]` | Workflow fragment file | `catalog/workflows/` |
+| `[skills]` | Skill directory | `catalog/skills/` |
+| `[agents_md]` | Instruction fragment file | `catalog/agents.md.d/` |
+| `[workers]` | Worker file | `catalog/workers/` |
 
 Each selection MUST use paths relative to its catalog directory.
 Selection paths MUST NOT be absolute, name the collection root, or contain a `..` component.
-Each entry in `agents_md.shared` and `workers.shared` MUST name an individual file.
-The loader MUST reject an entry in either list if it ends in `/` or `/.` or identifies a directory in the catalog or under the installation root.
+Each entry outside `skills.shared` MUST name an individual file.
+The loader MUST reject a file selection if it ends in `/` or `/.` or identifies a directory in the catalog or under the installation root.
 The loader MUST allow a file path even when the file is absent from either or both locations.
 Each entry in `skills.shared` MUST name a directory that directly contains `SKILL.md` in at least one checkout.
-The specification and workflow selections MAY name files or directories.
 Each selected file MUST have the same relative path under its catalog directory and installation root.
 Configured roots MUST be non-empty relative paths that resolve inside the target checkout.
 Catalog synchronization MUST check the containment of each resolved root when it uses it.

@@ -36,21 +36,20 @@ def _catalog_drift(
     return CatalogDrift("Catalog files and installed copies are out of sync:\n  " + "\n  ".join(differences))
 
 
-def recorded_sources(checkout: Checkout, lock: HarnessLock | None = None) -> dict[Path, Sha256Digest]:
+def recorded_sources(checkout: Checkout) -> dict[Path, Sha256Digest]:
     """Expand recorded names without following links that may have changed since recording."""
-    if lock is None:
-        path = checkout.project_root / LOCK_PATH
-        if not path.exists():
-            return {}
-        lock = read_lock(path)
+    path = checkout.project_root / LOCK_PATH
+    if not path.exists():
+        return {}
+    lock = read_lock(path)
     return {checkout.project_root / name: digest for name, digest in lock.files.items()}
 
 
-def collect_sources(checkout: Checkout, recorded: dict[Path, Sha256Digest]) -> SourceInventory:
+def collect_sources(checkout: Checkout) -> SourceInventory:
     """Hash each available input once and report missing or unequal selected copies."""
     config = read_config(checkout)
     project_root = checkout.project_root
-    pairs = file_pairs(checkout, config, recorded)
+    pairs = file_pairs(checkout, config)
     selected = {path for pair in pairs for path in (pair.source, pair.installed)}
     available = {path for path in selected if path.is_file()}
     missing = {path.resolve() for path in selected - available}
@@ -83,7 +82,7 @@ def collect_sources(checkout: Checkout, recorded: dict[Path, Sha256Digest]) -> S
 def check_lock(checkout: Checkout) -> LockComparison:
     """Compare current inputs against the recorded lock."""
     lock = read_lock(checkout.project_root / LOCK_PATH)
-    inventory = collect_sources(checkout, recorded_sources(checkout, lock))
+    inventory = collect_sources(checkout)
     current = inventory.files
     recorded = lock.files
     return LockComparison(
@@ -97,8 +96,12 @@ def check_lock(checkout: Checkout) -> LockComparison:
 
 def record_lock(checkout: Checkout) -> int:
     """Record current inputs and report the number of sources."""
-    inventory = collect_sources(checkout, recorded_sources(checkout))
+    path = checkout.project_root / LOCK_PATH
+    if path.exists():
+        # Preserve a damaged or unsupported lock for recovery.
+        read_lock(path)
+    inventory = collect_sources(checkout)
     if inventory.catalog_drift is not None:
         raise CatalogDriftError(inventory.catalog_drift)
-    write_lock(checkout.project_root / LOCK_PATH, HarnessLock(files=inventory.files))
+    write_lock(path, HarnessLock(files=inventory.files))
     return len(inventory.files)

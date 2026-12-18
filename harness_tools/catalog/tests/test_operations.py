@@ -7,33 +7,13 @@ import pytest
 
 from harness_tools.catalog.entities import CatalogCollectionMapping, CatalogFileMapping, CopyDirection
 from harness_tools.catalog.errors import InvalidCatalogMappingError
-from harness_tools.catalog.operations import (
-    _directory_files,
-    _retained_files,
-    _validate_path,
-    copy_pair,
-    is_paired,
-    selection_files,
-)
+from harness_tools.catalog.operations import _skill_files, _validate_path, copy_pair, is_paired, selection_files
 from harness_tools.domain import Sha256Digest
 from harness_tools.project import CatalogPath
 
 _DIGEST = Sha256Digest(hashlib.sha256(b"Original").hexdigest())
 _SOURCE = Path("/catalog/shared")
 _TARGET = Path("/installed/shared")
-
-
-@pytest.fixture(name="selection")
-def _selection(tmp_path: Path) -> CatalogCollectionMapping:
-    source = tmp_path / "catalog"
-    destination = tmp_path / "installed"
-    (source / "selected").mkdir(parents=True)
-    (destination / "selected").mkdir(parents=True)
-    return CatalogCollectionMapping(
-        source_directory=source,
-        installed_directory=destination,
-        names=(CatalogPath("selected"),),
-    )
 
 
 class TestIsPaired:  # pylint: disable=too-few-public-methods
@@ -54,68 +34,35 @@ class TestIsPaired:  # pylint: disable=too-few-public-methods
         assert is_paired(CatalogFileMapping(_SOURCE, _TARGET), recorded) == expected
 
 
-class TestDirectoryFiles:
-    """Verify which files a selected directory contributes to the mapping."""
+class TestSkillFiles:
+    """Verify which files a selected skill contributes to the mapping."""
 
-    def test_includes_files_from_both_directories_once(self, selection: CatalogCollectionMapping) -> None:
+    def test_includes_files_from_both_directories_once(self, tmp_path: Path) -> None:
         """Include new resources from either checkout and pair the shared file once."""
-        source = selection.source_directory / "selected"
-        installed = selection.installed_directory / "selected"
+        source = tmp_path / "catalog"
+        installed = tmp_path / "installed"
         for root in (source, installed):
+            root.mkdir()
             (root / "SKILL.md").write_bytes(b"Skill")
         (source / "guide.md").write_bytes(b"Guide")
         (installed / "assets").mkdir()
         (installed / "assets/template.txt").write_bytes(b"Template")
 
-        pairs = tuple(_directory_files(CatalogFileMapping(source, installed), {}, include_target_files=True))
+        pairs = tuple(_skill_files(CatalogFileMapping(source, installed)))
 
         names = ("SKILL.md", "guide.md", "assets/template.txt")
         assert len(pairs) == len(names)
         assert set(pairs) == {CatalogFileMapping(source / name, installed / name) for name in names}
 
-    @pytest.mark.parametrize("in_catalog", [False, True])
-    def test_includes_a_recorded_pair_once(self, selection: CatalogCollectionMapping, in_catalog: bool) -> None:
-        """Ordinary directory selections include both current and retained pairs exactly once."""
-        directory = CatalogFileMapping(
-            selection.source_directory / "selected", selection.installed_directory / "selected"
-        )
-        pair = CatalogFileMapping(directory.source / "file", directory.installed / "file")
-        if in_catalog:
-            pair.source.write_bytes(b"Original")
-        pair.installed.write_bytes(b"Original")
+    @pytest.mark.parametrize("side", ["catalog", "installed"])
+    def test_includes_a_skill_in_only_one_checkout(self, tmp_path: Path, side: str) -> None:
+        """Allow installation or return when the other directory is absent."""
+        directory = CatalogFileMapping(tmp_path / "catalog", tmp_path / "installed")
+        (tmp_path / side).mkdir()
+        (tmp_path / side / "SKILL.md").write_bytes(b"Skill")
 
-        assert tuple(_directory_files(directory, {pair.source: _DIGEST, pair.installed: _DIGEST})) == (pair,)
-
-
-class TestRetainedFiles:
-    """Verify which recorded pairs survive catalog deletions."""
-
-    def test_excludes_files_still_in_the_catalog(self, selection: CatalogCollectionMapping) -> None:
-        """An existing catalog file already belongs to the directory selection."""
-        source = selection.source_directory / "selected"
-        installed = selection.installed_directory / "selected"
-        for root in (source, installed):
-            (root / "file").write_bytes(b"Original")
-        recorded = {source / "file": _DIGEST, installed / "file": _DIGEST}
-
-        assert not tuple(_retained_files(CatalogFileMapping(source, installed), recorded))
-
-    def test_retains_only_previously_synchronized_target_files(self, selection: CatalogCollectionMapping) -> None:
-        """Only matching recorded digests identify shared files removed from the catalog."""
-        source = selection.source_directory / "selected"
-        installed = selection.installed_directory / "selected"
-        (installed / "shared").write_bytes(b"Changed")
-        (installed / "local").write_bytes(b"Local")
-        recorded = {
-            source / "shared": _DIGEST,
-            installed / "shared": _DIGEST,
-            installed / "local": _DIGEST,
-            source / "gone": _DIGEST,
-            installed / "gone": _DIGEST,
-        }
-
-        assert tuple(_retained_files(CatalogFileMapping(source, installed), recorded)) == (
-            CatalogFileMapping(source / "shared", installed / "shared"),
+        assert tuple(_skill_files(directory)) == (
+            CatalogFileMapping(directory.source / "SKILL.md", directory.installed / "SKILL.md"),
         )
 
 
@@ -153,27 +100,35 @@ class TestSelectionFiles:
         (installed / "session/assets/link.txt").symlink_to(outside)
 
         with pytest.raises(InvalidCatalogMappingError):
-            tuple(selection_files(selection, {}))
+            tuple(selection_files(selection))
 
-    def test_empty_directory_has_no_pairs(self, selection: CatalogCollectionMapping) -> None:
-        """An empty catalog directory leaves a local file unselected."""
-        (selection.installed_directory / "selected/local").write_bytes(b"Local")
+    def test_maps_only_named_files_even_if_missing(self, tmp_path: Path) -> None:
+        """Map explicit paths in selection order regardless of which copies exist."""
+        source = tmp_path / "specs"
+        installed = tmp_path / "installed"
+        for root in (source, installed):
+            root.mkdir()
+            (root / "other.md").write_bytes(b"Unselected")
+        (source / "source.md").write_bytes(b"Catalog")
+        (installed / "new.md").write_bytes(b"New")
+        names = (CatalogPath("source.md"), CatalogPath("missing.md"), CatalogPath("new.md"))
+        selection = CatalogCollectionMapping(source, installed, names)
 
-        assert not tuple(selection_files(selection, {}))
+        assert tuple(selection_files(selection)) == tuple(
+            CatalogFileMapping(source / name, installed / name) for name in names
+        )
 
     @pytest.mark.parametrize("linked_side", ["catalog", "installed"])
-    def test_rejects_file_outside_its_root(
-        self, selection: CatalogCollectionMapping, tmp_path: Path, linked_side: str
-    ) -> None:
-        """Validate each nested file in a directory selection."""
+    def test_rejects_file_outside_its_root(self, tmp_path: Path, linked_side: str) -> None:
+        """Validate both paths of an explicitly selected file."""
+        selection = CatalogCollectionMapping(tmp_path / "catalog", tmp_path / "installed", (CatalogPath("linked.md"),))
         outside = tmp_path / "outside.md"
         outside.write_bytes(b"Unrelated")
-        if linked_side == "installed":
-            (selection.source_directory / "selected/linked.md").write_bytes(b"Shared")
-        (tmp_path / linked_side / "selected/linked.md").symlink_to(outside)
+        (tmp_path / linked_side).mkdir()
+        (tmp_path / linked_side / "linked.md").symlink_to(outside)
 
         with pytest.raises(InvalidCatalogMappingError):
-            tuple(selection_files(selection, {}))
+            tuple(selection_files(selection))
 
 
 class TestCopyPair:

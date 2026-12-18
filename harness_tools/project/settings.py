@@ -30,6 +30,7 @@ from harness_tools.project.entities import (
 
 CONFIG_PATH = Path(".harness/config.toml")
 LOCK_PATH = Path(".harness/version.lock")
+_ROLE_FIELDS = ("name", "description", "fragments")
 
 
 def discover_checkout(project_root: Path) -> Checkout:
@@ -37,10 +38,18 @@ def discover_checkout(project_root: Path) -> Checkout:
     return Checkout(harness_root=Path(__file__).resolve().parents[2], project_root=project_root.resolve())
 
 
-def _table(value: object, label: str) -> dict[str, object]:
+def _table(value: object, label: str, *allowed: str) -> dict[str, object]:
     if not isinstance(value, dict):
         raise ValueError(f"{label} must be a table")
-    return cast(dict[str, object], value)
+    table = cast(dict[str, object], value)
+    for key in table:
+        if key in allowed:
+            continue
+        field = f"{label}.{key}"
+        if field in ("specifications.specs", "workflows.fragments"):
+            raise HarnessError(f"Unknown key {field!r}. Use {label}.shared and list each file explicitly.")
+        raise HarnessError(f"Unknown key {key!r} in {label}.")
+    return table
 
 
 def _nonempty_text(value: object, message: str) -> str:
@@ -83,34 +92,42 @@ def _catalog_root(value: object, kind: str, project_root: Path) -> Path:
 
 
 def _specifications(config: dict[str, object], project_root: Path) -> SpecificationsConfig:
-    section = _table(config.get("specifications", {}), "specifications")
+    section = _table(config.get("specifications", {}), "specifications", "root", "shared")
     return SpecificationsConfig(
-        root=_catalog_root(section.get("root", SPECIFICATIONS_ROOT), "specs", project_root),
-        specs=_catalog_paths(section.get("specs", []), "specs"),
+        root=_catalog_root(section.get("root", SPECIFICATIONS_ROOT), "specifications", project_root),
+        shared=_catalog_paths(section.get("shared", []), "specifications.shared"),
     )
 
 
 def _workflows(config: dict[str, object], project_root: Path) -> WorkflowsConfig:
-    section = _table(config.get("workflows", {}), "workflows")
+    section = _table(config.get("workflows", {}), "workflows", "root", "shared")
     return WorkflowsConfig(
         root=_catalog_root(section.get("root", WORKFLOWS_ROOT), "workflows", project_root),
-        fragments=_catalog_paths(section.get("fragments", []), "workflows"),
+        shared=_catalog_paths(section.get("shared", []), "workflows.shared"),
     )
 
 
 def _skills(config: dict[str, object], project_root: Path) -> SkillsConfig:
-    section = _table(config.get("skills", {}), "skills")
+    section = _table(config.get("skills", {}), "skills", "root", "shared")
     return SkillsConfig(
         root=_catalog_root(section.get("root", SKILLS_ROOT), "skills", project_root),
-        shared=_catalog_paths(section.get("shared", []), "skills"),
+        shared=_catalog_paths(section.get("shared", []), "skills.shared"),
     )
 
 
 def _agents_md(config: dict[str, object], project_root: Path) -> AgentsMdConfig:
-    section = _table(config.get("agents_md"), "[agents_md]")
+    section = _table(
+        config.get("agents_md"),
+        "agents_md",
+        "root",
+        "shared",
+        "fragments",
+        "embedded_specs",
+        "index_goal_prefixes_to_remove",
+    )
     return AgentsMdConfig(
         root=_catalog_root(section.get("root", AGENTS_MD_ROOT), "agents_md", project_root),
-        shared=_catalog_paths(section.get("shared", []), "agents_md"),
+        shared=_catalog_paths(section.get("shared", []), "agents_md.shared"),
         fragments=_paths(section.get("fragments"), "agents_md.fragments must be an array of fragment paths."),
         embedded_specs=_paths(
             section.get("embedded_specs", []), "agents_md.embedded_specs must be an array of specification paths."
@@ -123,7 +140,7 @@ def _agents_md(config: dict[str, object], project_root: Path) -> AgentsMdConfig:
 
 
 def _codex(config: dict[str, object]) -> CodexConfig:
-    section = _table(config.get("codex", {}), "codex")
+    section = _table(config.get("codex", {}), "codex", "enabled_mcp_servers")
     return CodexConfig(
         enabled_mcp_servers=_strings(
             section.get("enabled_mcp_servers", []),
@@ -141,10 +158,8 @@ def _worker_name(value: object, label: str) -> WorkerRoleName:
 
 def _worker_description(value: object, label: str) -> str | Path:
     if isinstance(value, dict):
-        table = cast(dict[str, object], value)
+        table = _table(value, f"{label} description", "file")
         message = f"{label} description table must contain a single non-empty 'file' path"
-        if len(table) != 1:
-            raise ValueError(message)
         return Path(_nonempty_text(table.get("file"), message))
     return _nonempty_text(value, f"{label} must have a non-empty description")
 
@@ -175,7 +190,7 @@ def _worker_role(entry: dict[str, object], label: str) -> WorkerRoleConfig:
 
 
 def _workers(config: dict[str, object], project_root: Path) -> WorkersConfig:
-    section = _table(config.get("workers", {}), "workers")
+    section = _table(config.get("workers", {}), "workers", "root", "shared", "role")
     entries = section.get("role", [])
     if not isinstance(entries, list):
         raise ValueError("workers.role must be an array of tables")
@@ -183,18 +198,18 @@ def _workers(config: dict[str, object], project_root: Path) -> WorkersConfig:
     roles = []
     for index, entry in enumerate(cast(list[object], entries), start=1):
         label = f"workers.role entry {index}"
-        roles.append(_worker_role(_table(entry, label), label))
+        roles.append(_worker_role(_table(entry, label, "import", *_ROLE_FIELDS), label))
     return WorkersConfig(
         roles=tuple(roles),
         root=_catalog_root(section.get("root", WORKERS_ROOT), "workers", project_root),
-        shared=_catalog_paths(section.get("shared", []), "workers"),
+        shared=_catalog_paths(section.get("shared", []), "workers.shared"),
     )
 
 
 def _repository(config: dict[str, object]) -> RepositoryConfig | None:
     if "repository" not in config:
         return None
-    section = _table(config["repository"], "repository")
+    section = _table(config["repository"], "repository", "url", "ref")
     return RepositoryConfig(
         url=_nonempty_text(section.get("url"), "repository.url must be a non-empty string"),
         ref=_nonempty_text(section.get("ref"), "repository.ref must be a non-empty string"),
@@ -202,13 +217,15 @@ def _repository(config: dict[str, object]) -> RepositoryConfig | None:
 
 
 def _validate_shared_files(checkout: Checkout, config: HarnessConfig) -> None:
-    for field, kind, root, names in (
-        ("agents_md.shared", AssetKind.AGENTS_MD, config.agents_md.root, config.agents_md.shared),
-        ("workers.shared", AssetKind.WORKERS, config.workers.root, config.workers.shared),
+    for field, kind, section in (
+        ("specifications.shared", AssetKind.SPECS, config.specifications),
+        ("workflows.shared", AssetKind.WORKFLOWS, config.workflows),
+        ("agents_md.shared", AssetKind.AGENTS_MD, config.agents_md),
+        ("workers.shared", AssetKind.WORKERS, config.workers),
     ):
         catalog = checkout.harness_root / "catalog" / kind
-        installed = (checkout.project_root / root).resolve()
-        for name in names:
+        installed = (checkout.project_root / section.root).resolve()
+        for name in section.shared:
             if name.endswith(("/", "/.")) or (catalog / name).is_dir() or (installed / name).is_dir():
                 raise HarnessError(f"{field} requires individual files. {name!r} names a directory.")
 
@@ -226,18 +243,31 @@ def _validate_shared_skills(checkout: Checkout, skills: SkillsConfig) -> None:
 def read_config(checkout: Checkout) -> HarnessConfig:
     """Read and validate every supported section of the harness configuration."""
     project_root = checkout.project_root.resolve()
-    raw = read_toml(project_root / CONFIG_PATH)
-    config = HarnessConfig(
-        agents_md=_agents_md(raw, project_root),
-        skills=_skills(raw, project_root),
-        specifications=_specifications(raw, project_root),
-        workflows=_workflows(raw, project_root),
-        codex=_codex(raw),
-        workers=_workers(raw, project_root),
-        repository=_repository(raw),
-    )
-    _validate_shared_files(checkout, config)
-    _validate_shared_skills(checkout, config.skills)
+    try:
+        raw = _table(
+            read_toml(project_root / CONFIG_PATH),
+            "the top-level table",
+            "agents_md",
+            "skills",
+            "specifications",
+            "workflows",
+            "codex",
+            "workers",
+            "repository",
+        )
+        config = HarnessConfig(
+            agents_md=_agents_md(raw, project_root),
+            skills=_skills(raw, project_root),
+            specifications=_specifications(raw, project_root),
+            workflows=_workflows(raw, project_root),
+            codex=_codex(raw),
+            workers=_workers(raw, project_root),
+            repository=_repository(raw),
+        )
+        _validate_shared_files(checkout, config)
+        _validate_shared_skills(checkout, config.skills)
+    except (ValueError, HarnessError) as error:
+        raise HarnessError(f"Invalid {CONFIG_PATH}: {error}") from error
     return config
 
 
@@ -248,5 +278,5 @@ def read_worker_preset(path: Path, label: str) -> InlineWorkerRoleConfig:
     except (OSError, ValueError) as error:
         raise ValueError(f"Could not load {label}: {error}") from error
     if "import" in definition:
-        raise ValueError(f"{label} must define a role directly")
-    return _inline_role(definition, label)
+        raise ValueError(f"{label} must define a role directly and cannot use 'import'")
+    return _inline_role(_table(definition, label, *_ROLE_FIELDS), label)

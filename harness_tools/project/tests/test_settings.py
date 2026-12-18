@@ -41,11 +41,11 @@ shared = ["session", "research"]
 
 [specifications]
 root = "docs/specs"
-specs = ["meta/format.md"]
+shared = ["meta/format.md"]
 
 [workflows]
 root = ".harness/custom-workflows"
-fragments = ["polish/part.md"]
+shared = ["polish/part.md"]
 
 [agents_md]
 root = "instructions"
@@ -128,11 +128,18 @@ class TestReadConfig:
         with pytest.raises(FileNotFoundError):
             read_config(checkout)
 
+    def test_identifies_invalid_toml(self, tmp_path: Path) -> None:
+        """Identify the configuration file when parsing fails before field validation."""
+        checkout = _checkout_with_config(tmp_path, "[agents_md]\nfragments = [")
+
+        with pytest.raises(HarnessError, match=r"Invalid \.harness/config\.toml"):
+            read_config(checkout)
+
     def test_requires_agents_md_table(self, tmp_path: Path) -> None:
         """Reject a missing mandatory table during loading."""
         checkout = _checkout_with_config(tmp_path, "[skills]\nshared = []\n")
 
-        with pytest.raises(ValueError, match="agents_md"):
+        with pytest.raises(HarnessError, match="agents_md"):
             read_config(checkout)
 
     def test_defaults_for_minimal_configuration(self, tmp_path: Path) -> None:
@@ -141,13 +148,13 @@ class TestReadConfig:
 
         assert read_config(checkout) == HarnessConfig(agents_md=AgentsMdConfig(fragments=()))
 
-    @pytest.mark.parametrize("section", ["agents_md", "workers"])
+    @pytest.mark.parametrize("section", ["specifications", "workflows", "agents_md", "workers"])
     @pytest.mark.parametrize("directory", ["nested/", "nested/."])
     def test_rejects_directory_syntax_before_the_directory_exists(
         self, tmp_path: Path, section: str, directory: str
     ) -> None:
         """A directory suffix cannot designate a new shared file."""
-        header = _AGENTS_CONFIG if section == "agents_md" else _AGENTS_CONFIG + "[workers]\n"
+        header = _AGENTS_CONFIG if section == "agents_md" else _AGENTS_CONFIG + f"[{section}]\n"
         checkout = _checkout_with_config(tmp_path, header + f'shared = ["{directory}"]\n')
 
         with pytest.raises(HarnessError) as error:
@@ -168,10 +175,8 @@ class TestReadConfig:
 
         assert read_config(checkout) == HarnessConfig(
             skills=SkillsConfig(root=Path("tools/skills"), shared=(CatalogPath("session"), CatalogPath("research"))),
-            specifications=SpecificationsConfig(root=Path("docs/specs"), specs=(CatalogPath("meta/format.md"),)),
-            workflows=WorkflowsConfig(
-                root=Path(".harness/custom-workflows"), fragments=(CatalogPath("polish/part.md"),)
-            ),
+            specifications=SpecificationsConfig(root=Path("docs/specs"), shared=(CatalogPath("meta/format.md"),)),
+            workflows=WorkflowsConfig(root=Path(".harness/custom-workflows"), shared=(CatalogPath("polish/part.md"),)),
             agents_md=AgentsMdConfig(
                 root=Path("instructions"),
                 shared=(CatalogPath("common.md"),),
@@ -222,6 +227,65 @@ class TestReadConfig:
         )
 
     @pytest.mark.parametrize(
+        ("content", "key"),
+        [("unexpected = 1", "unexpected"), ("[unexpected]", "unexpected"), ('specs = ["old.md"]', "specs")],
+    )
+    def test_rejects_unknown_top_level_keys(self, tmp_path: Path, content: str, key: str) -> None:
+        """Report an unrecognized setting or section even with a valid agents_md table."""
+        checkout = _checkout_with_config(tmp_path, content + "\n" + _AGENTS_CONFIG)
+
+        with pytest.raises(HarnessError, match=key) as error:
+            read_config(checkout)
+
+        assert ".harness/config.toml" in str(error.value)
+
+    @pytest.mark.parametrize(("section", "old"), [("specifications", "specs"), ("workflows", "fragments")])
+    def test_identifies_replacement_for_old_selection(self, tmp_path: Path, section: str, old: str) -> None:
+        """Point to the replacement even when the new key is already present."""
+        checkout = _checkout_with_config(tmp_path, _AGENTS_CONFIG + f'[{section}]\n{old} = ["old.md"]\nshared = []')
+
+        with pytest.raises(HarnessError) as error:
+            read_config(checkout)
+
+        assert f"{section}.{old}" in str(error.value)
+        assert f"{section}.shared" in str(error.value)
+
+    @pytest.mark.parametrize(
+        ("header", "context"),
+        [
+            ("[specifications]", "specifications"),
+            ("[workflows]", "workflows"),
+            ("[skills]", "skills"),
+            ("", "agents_md"),
+            ("[codex]", "codex"),
+            ("[workers]", "workers"),
+            ('[repository]\nurl = "example.test"\nref = "main"', "repository"),
+            ('[[workers.role]]\nname = "editor"\ndescription = "Editor"\nfragments = []', "workers.role entry 1"),
+            ('[[workers.role]]\nimport = "preset.toml"', "workers.role entry 1"),
+        ],
+    )
+    def test_rejects_unknown_fields(self, tmp_path: Path, header: str, context: str) -> None:
+        """Identify the invalid field and its containing table."""
+        checkout = _checkout_with_config(tmp_path, _AGENTS_CONFIG + header + "\nunexpected = true")
+
+        with pytest.raises(HarnessError, match="unexpected") as error:
+            read_config(checkout)
+
+        assert context in str(error.value)
+
+    @pytest.mark.parametrize("role", ['name = "editor"\nfragments = []', 'import = "preset.toml"'])
+    def test_rejects_unknown_description_fields(self, tmp_path: Path, role: str) -> None:
+        """Check inline descriptions and preset overrides before resolving files."""
+        content = f'[[workers.role]]\n{role}\ndescription = {{ file = "path", unexpected = "x" }}'
+        checkout = _checkout_with_config(tmp_path, _AGENTS_CONFIG + content)
+
+        with pytest.raises(HarnessError, match="unexpected") as error:
+            read_config(checkout)
+
+        assert "workers.role entry 1" in str(error.value)
+        assert "description" in str(error.value)
+
+    @pytest.mark.parametrize(
         ("content", "message"),
         [
             ("skills = 1", "skills"),
@@ -231,14 +295,17 @@ class TestReadConfig:
             ('[skills]\nshared = ["../outside"]', "skills"),
             ('[skills]\nroot = "../outside"', "root"),
             ("specifications = []", "specifications"),
-            ('[specifications]\nspecs = ["../outside.md"]', "specs"),
-            ('[specifications]\nroot = "/outside"\nspecs = ["valid.md"]', "root"),
-            ('[specifications]\nroot = "../outside"\nspecs = []', "root"),
-            ("[specifications]\nspecs = [1]", "specs"),
+            ('[specifications]\nshared = ["../outside.md"]', r"specifications\.shared"),
+            ('[specifications]\nroot = "/outside"\nshared = ["valid.md"]', "root"),
+            ('[specifications]\nroot = "../outside"\nshared = []', "root"),
+            ("[specifications]\nshared = [1]", r"specifications\.shared"),
+            ('[specifications]\nshared = "file.md"', r"specifications\.shared"),
             ("workflows = false", "workflows"),
-            ('[workflows]\nroot = "/outside"\nfragments = []', "root"),
-            ('[workflows]\nroot = "../outside"\nfragments = []', "root"),
-            ('[workflows]\nfragments = ["../outside"]', "workflows"),
+            ('[workflows]\nroot = "/outside"\nshared = []', "root"),
+            ('[workflows]\nroot = "../outside"\nshared = []', "root"),
+            ('[workflows]\nshared = ["../outside"]', r"workflows\.shared"),
+            ("[workflows]\nshared = [false]", r"workflows\.shared"),
+            ("[workflows]\nshared = {}", r"workflows\.shared"),
             ("[agents_md]", "fragments"),
             ("[agents_md]\nfragments = [1]", "fragments"),
             ('[agents_md]\nfragments = []\nshared = ["../outside"]', "agents_md"),
@@ -260,10 +327,8 @@ class TestReadConfig:
             ('[[workers.role]]\nname = "../worker"\ndescription = "Editor"\nfragments = []', "name"),
             ('[[workers.role]]\nname = "editor"\nfragments = []', "description"),
             ('[[workers.role]]\nname = "editor"\ndescription = "Editor"', "fragments"),
-            (
-                '[[workers.role]]\nname = "editor"\ndescription = { file = "path", extra = "x" }\nfragments = []',
-                "description",
-            ),
+            ('[[workers.role]]\nname = "editor"\ndescription = {}\nfragments = []', "description"),
+            ('[[workers.role]]\nname = "editor"\ndescription = { file = [] }\nfragments = []', "description"),
             ('[[workers.role]]\nname = "editor"\ndescription = "Editor"\nfragments = [1]', "fragments"),
             ('[[workers.role]]\nimport = ""', "import"),
             ('[[workers.role]]\nimport = "preset.toml"\nname = 1', "name"),
@@ -277,8 +342,10 @@ class TestReadConfig:
             content += "\n" + _AGENTS_CONFIG
         checkout = _checkout_with_config(tmp_path, content)
 
-        with pytest.raises(ValueError, match=message):
+        with pytest.raises(HarnessError, match=message) as error:
             read_config(checkout)
+
+        assert ".harness/config.toml" in str(error.value)
 
     @pytest.mark.parametrize("section", ["specifications", "workflows", "skills", "agents_md", "workers"])
     def test_eagerly_rejects_symlink_install_root(self, tmp_path: Path, section: str) -> None:
@@ -288,20 +355,29 @@ class TestReadConfig:
         checkout = _checkout_with_config(tmp_path, settings)
         (checkout.project_root / "linked").symlink_to(tmp_path, target_is_directory=True)
 
-        with pytest.raises(ValueError, match="root"):
+        with pytest.raises(HarnessError, match="root"):
             read_config(checkout)
 
 
 class TestValidateSharedFiles:
     """Verify file selections at both ends of a mapping."""
 
-    @pytest.mark.parametrize(("section", "collection"), [("agents_md", "agents.md.d"), ("workers", "workers")])
+    @pytest.mark.parametrize(
+        ("section", "collection"),
+        [
+            ("specifications", "specs"),
+            ("workflows", "workflows"),
+            ("agents_md", "agents.md.d"),
+            ("workers", "workers"),
+        ],
+    )
     @pytest.mark.parametrize("side", ["catalog", "installed", "custom"])
     def test_rejects_a_directory(self, tmp_path: Path, section: str, collection: str, side: str) -> None:
         """An existing directory cannot be selected as one shared file."""
-        header = _AGENTS_CONFIG if section == "agents_md" else _AGENTS_CONFIG + "[workers]\n"
-        root = Path("custom") if side == "custom" else Path(".harness") / collection
+        header = _AGENTS_CONFIG if section == "agents_md" else _AGENTS_CONFIG + f"[{section}]\n"
+        root = Path("specs") if section == "specifications" else Path(".harness") / collection
         if side == "custom":
+            root = Path("custom")
             header += 'root = "missing/../custom"\n'
         checkout = _checkout_with_config(tmp_path, header + 'shared = ["nested/group"]\n')
         config = read_config(checkout)
@@ -319,6 +395,8 @@ class TestValidateSharedFiles:
         checkout = _checkout_with_config(tmp_path, _AGENTS_CONFIG)
         config = HarnessConfig(
             agents_md=AgentsMdConfig(fragments=(), shared=(CatalogPath("notes"),)),
+            specifications=SpecificationsConfig(shared=(CatalogPath("intro"),)),
+            workflows=WorkflowsConfig(shared=(CatalogPath("polish/format"),)),
             workers=WorkersConfig(shared=(CatalogPath("roles/editor"),)),
         )
 
@@ -359,9 +437,11 @@ class TestValidateSharedSkills:
 class TestSpecifications:  # pylint: disable=too-few-public-methods
     """Verify which section selects specifications."""
 
-    def test_ignores_top_level_specs(self, tmp_path: Path) -> None:
-        """Only the specifications table selects shared specifications."""
-        assert _specifications({"specs": ["legacy.md"]}, tmp_path) == SpecificationsConfig()
+    def test_preserves_selection_order(self, tmp_path: Path) -> None:
+        """Retain the configured order under the default root."""
+        assert _specifications({"specifications": {"shared": ["z.md", "a.md"]}}, tmp_path) == SpecificationsConfig(
+            shared=(CatalogPath("z.md"), CatalogPath("a.md")),
+        )
 
 
 class TestWorkflows:  # pylint: disable=too-few-public-methods
@@ -369,8 +449,8 @@ class TestWorkflows:  # pylint: disable=too-few-public-methods
 
     def test_preserves_selection_order(self, tmp_path: Path) -> None:
         """Retain the configured order under the default root."""
-        assert _workflows({"workflows": {"fragments": ["z.md", "a.md"]}}, tmp_path) == WorkflowsConfig(
-            fragments=(CatalogPath("z.md"), CatalogPath("a.md")),
+        assert _workflows({"workflows": {"shared": ["z.md", "a.md"]}}, tmp_path) == WorkflowsConfig(
+            shared=(CatalogPath("z.md"), CatalogPath("a.md")),
         )
 
 
@@ -436,7 +516,9 @@ class TestReadWorkerPreset:
         [
             ('name = "worker"\n', "preset.*description"),
             ('name = "worker"\ndescription = "Worker"\n', "preset.*fragments"),
-            ('import = "other.toml"\n', "preset.*direct"),
+            ('name = "worker"\ndescription = { file = 1 }\nfragments = []', "preset.*description"),
+            ('name = "worker"\ndescription = "Worker"\nfragments = "file.md"', "preset.*fragments"),
+            ('import = "other.toml"\n', "preset.*direct.*import"),
             ("name = [\n", "preset"),
         ],
     )
@@ -447,6 +529,22 @@ class TestReadWorkerPreset:
 
         with pytest.raises(ValueError, match=message):
             read_worker_preset(preset, "preset")
+
+    @pytest.mark.parametrize("field", ["unexpected", "description.unexpected"])
+    def test_rejects_unknown_fields(self, tmp_path: Path, field: str) -> None:
+        """Report the invalid key with the preset label."""
+        preset = tmp_path / "editor.toml"
+        preset.write_text(
+            f'name = "editor"\ndescription.file = "editor.md"\nfragments = []\n{field} = true\n',
+            encoding="utf-8",
+        )
+
+        with pytest.raises(HarnessError, match="unexpected") as error:
+            read_worker_preset(preset, "editor preset")
+
+        assert "editor preset" in str(error.value)
+        if field == "description.unexpected":
+            assert "description" in str(error.value)
 
     def test_missing_preset_reports_its_label(self, tmp_path: Path) -> None:
         """Keep the preset context when its file cannot be opened."""

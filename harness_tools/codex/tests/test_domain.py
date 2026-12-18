@@ -10,6 +10,7 @@ from harness_tools.catalog import MissingInstalledFileError
 from harness_tools.codex import generate_config, generate_roles, input_paths
 from harness_tools.codex.domain import _role_input_paths
 from harness_tools.codex.entities import WorkerRole
+from harness_tools.core import HarnessError
 from harness_tools.project import (
     AgentsMdConfig,
     Checkout,
@@ -277,7 +278,7 @@ class TestGenerateRoles:
         original = agent.read_bytes()
         config.write_text(invalid_section + _inline_role("replacement"), encoding="utf-8")
 
-        with pytest.raises(ValueError, match=message):
+        with pytest.raises(HarnessError, match=message):
             generate_roles(checkout)
 
         assert agent.read_bytes() == original

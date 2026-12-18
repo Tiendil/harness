@@ -67,8 +67,8 @@ class TestCatalogSelections:
         selected = (CatalogPath("file.md"),)
         skills = (CatalogPath("session"),)
         config = HarnessConfig(
-            specifications=SpecificationsConfig(specs=selected),
-            workflows=WorkflowsConfig(fragments=selected),
+            specifications=SpecificationsConfig(shared=selected),
+            workflows=WorkflowsConfig(shared=selected),
             skills=SkillsConfig(shared=skills),
             agents_md=AgentsMdConfig(fragments=(), shared=selected),
             workers=WorkersConfig(shared=selected),
@@ -91,7 +91,7 @@ class TestCatalogSelections:
         (catalog / "specs").symlink_to(tmp_path, target_is_directory=True)
         config = HarnessConfig(
             agents_md=AgentsMdConfig(fragments=()),
-            specifications=SpecificationsConfig(specs=(CatalogPath("valid.md"),)),
+            specifications=SpecificationsConfig(shared=(CatalogPath("valid.md"),)),
         )
 
         with pytest.raises(InvalidCatalogMappingError):
@@ -124,10 +124,10 @@ class TestValidateInstalledInputs:
     """Verify which shared copies a generator requires."""
 
     def test_requires_nested_files_for_the_whole_selection(self, checkout: Checkout) -> None:
-        """Check each file below a selected specification directory for the index."""
+        """Check that the index has the selected nested specification."""
         config = HarnessConfig(
             agents_md=AgentsMdConfig(fragments=()),
-            specifications=SpecificationsConfig(specs=(CatalogPath("meta"),)),
+            specifications=SpecificationsConfig(shared=(CatalogPath("meta/format.md"),)),
         )
         source = checkout.harness_root / "catalog/specs/meta/format.md"
         source.parent.mkdir(parents=True)
@@ -218,11 +218,11 @@ class TestFilePairs:
         (root / "alias").symlink_to(root, target_is_directory=True)
         config = HarnessConfig(
             agents_md=AgentsMdConfig(fragments=()),
-            specifications=SpecificationsConfig(root=Path(".harness"), specs=(CatalogPath(destination),)),
+            specifications=SpecificationsConfig(root=Path(".harness"), shared=(CatalogPath(destination),)),
         )
 
         with pytest.raises(InvalidCatalogMappingError, match=r"version\.lock"):
-            file_pairs(checkout, config, {})
+            file_pairs(checkout, config)
 
         assert not (root / "version.lock").exists()
 
@@ -239,7 +239,7 @@ class TestFilePairs:
             skills=SkillsConfig(shared=(CatalogPath("session"), CatalogPath("session/details"))),
         )
 
-        assert file_pairs(checkout, config, {}) == (
+        assert file_pairs(checkout, config) == (
             CatalogFileMapping(main_file, checkout.project_root / ".agents/skills/session/SKILL.md"),
             CatalogFileMapping(nested_file, checkout.project_root / ".agents/skills/session/details/SKILL.md"),
         )
@@ -531,7 +531,9 @@ class TestRestoreDeleted:
     )
     def test_rejects_mixed_request_without_restoring_any_file(self, checkout: Checkout, invalid: str) -> None:
         """One ineligible argument must block restoration of an eligible catalog file."""
-        config = _AGENTS_CONFIG + '[specifications]\nspecs = ["shared", "new.md", "current.md", "missing.md"]\n'
+        config = _AGENTS_CONFIG + (
+            '[specifications]\nshared = ["shared/file.md", "new.md", "current.md", "missing.md"]\n'
+        )
         (checkout.project_root / ".harness/config.toml").write_text(config, encoding="utf-8")
         catalog = checkout.harness_root / "catalog/specs"
         target = checkout.project_root / "specs"
@@ -559,27 +561,27 @@ class TestSyncCatalog:
 
     @pytest.fixture(name="unpublished_specs")
     def _unpublished_specs(self, checkout: Checkout) -> Checkout:
-        config = _AGENTS_CONFIG + '[specifications]\nspecs = ["session", "guide.md"]\n'
+        config = _AGENTS_CONFIG + '[specifications]\nshared = ["session/guide.md", "other.md"]\n'
         (checkout.project_root / ".harness/config.toml").write_text(config, encoding="utf-8")
         installed = checkout.project_root / "specs"
         (installed / "session").mkdir(parents=True)
         (installed / "session/local.md").write_bytes(b"Project only")
-        (installed / "guide.md").write_bytes(b"New shared guide")
+        (installed / "session/guide.md").write_bytes(b"New shared guide")
+        (installed / "other.md").write_bytes(b"Other")
         return checkout
 
-    def test_return_includes_a_selected_empty_directory(self, unpublished_specs: Checkout) -> None:
-        """A directory with no shared files leaves another valid request unaffected."""
-        artifacts = (Path("specs/guide.md"), Path("specs/session"))
-
-        sync_catalog(unpublished_specs, CopyDirection.RETURN, artifacts, {})
+    def test_return_filters_files_by_directory(self, unpublished_specs: Checkout) -> None:
+        """A directory request publishes only explicitly selected files below it."""
+        sync_catalog(unpublished_specs, CopyDirection.RETURN, (Path("specs/session"),), {})
 
         catalog = unpublished_specs.harness_root / "catalog/specs"
-        assert (catalog / "guide.md").read_bytes() == b"New shared guide"
+        assert (catalog / "session/guide.md").read_bytes() == b"New shared guide"
         assert not (catalog / "session/local.md").exists()
+        assert not (catalog / "other.md").exists()
 
-    def test_return_rejects_a_local_file_under_a_selected_directory(self, unpublished_specs: Checkout) -> None:
+    def test_return_rejects_a_local_neighbor(self, unpublished_specs: Checkout) -> None:
         """Requesting a project-owned file must not publish it or another selected file."""
-        artifacts = (Path("specs/guide.md"), Path("specs/session/local.md"))
+        artifacts = (Path("specs/session/guide.md"), Path("specs/session/local.md"))
         before = _file_contents(unpublished_specs)
 
         with pytest.raises(InvalidCatalogMappingError, match=r"session/local\.md"):
@@ -590,7 +592,7 @@ class TestSyncCatalog:
     @pytest.mark.parametrize("direction", list(CopyDirection))
     def test_leaves_identical_files_untouched(self, checkout: Checkout, direction: CopyDirection) -> None:
         """Skip metadata updates when the bytes already match."""
-        config = _AGENTS_CONFIG + '[specifications]\nspecs = ["shared.md"]\n'
+        config = _AGENTS_CONFIG + '[specifications]\nshared = ["shared.md"]\n'
         (checkout.project_root / ".harness/config.toml").write_text(config, encoding="utf-8")
         source = checkout.harness_root / "catalog/specs/shared.md"
         installed = checkout.project_root / "specs/shared.md"
@@ -608,7 +610,7 @@ class TestSyncCatalog:
     def test_reports_all_conflicts_before_writing(self, checkout: Checkout, direction: CopyDirection) -> None:
         """Keep a safe update pending if a destination changed or both sides diverged."""
         config = _AGENTS_CONFIG + (
-            '[specifications]\nspecs = ["safe.md", "destination.md", "both.md", "new.md", "missing.md"]\n'
+            '[specifications]\nshared = ["safe.md", "destination.md", "both.md", "new.md", "missing.md"]\n'
         )
         (checkout.project_root / ".harness/config.toml").write_text(config, encoding="utf-8")
         catalog = checkout.harness_root / "catalog/specs"
@@ -644,7 +646,7 @@ class TestSyncCatalog:
     @pytest.mark.parametrize("direction", list(CopyDirection))
     def test_rejects_a_deleted_target(self, checkout: Checkout, direction: CopyDirection) -> None:
         """Never silently undo a target deletion or propagate it to the catalog."""
-        config = _AGENTS_CONFIG + '[specifications]\nspecs = ["shared.md"]\n'
+        config = _AGENTS_CONFIG + '[specifications]\nshared = ["shared.md"]\n'
         (checkout.project_root / ".harness/config.toml").write_text(config, encoding="utf-8")
         source = checkout.harness_root / "catalog/specs/shared.md"
         source.parent.mkdir(parents=True)
@@ -662,8 +664,8 @@ class TestSyncCatalog:
     @pytest.mark.parametrize(
         ("kind", "selection"),
         [
-            (AssetKind.SPECS, '[specifications]\nspecs = ["nested"]'),
-            (AssetKind.WORKFLOWS, '[workflows]\nfragments = ["nested"]'),
+            (AssetKind.SPECS, '[specifications]\nshared = ["nested/shared.md"]'),
+            (AssetKind.WORKFLOWS, '[workflows]\nshared = ["nested/shared.md"]'),
             (AssetKind.AGENTS_MD, '[agents_md]\nfragments = []\nshared = ["nested/shared.md"]'),
             (AssetKind.WORKERS, '[workers]\nshared = ["nested/shared.md"]'),
         ],
@@ -740,7 +742,7 @@ class TestSyncCatalog:
 
     def test_returns_explicitly_selected_new_file(self, checkout: Checkout) -> None:
         """Publish only a named project file even when its catalog directory is absent."""
-        config = _AGENTS_CONFIG + '[specifications]\nspecs = ["session", "session/guide.md"]\n'
+        config = _AGENTS_CONFIG + '[specifications]\nshared = ["session/guide.md"]\n'
         (checkout.project_root / ".harness/config.toml").write_text(config, encoding="utf-8")
         installed = checkout.project_root / "specs/session"
         installed.mkdir(parents=True)
@@ -778,8 +780,8 @@ class TestSyncCatalog:
     ) -> None:
         """Check all configured destinations even when only one collection is requested."""
         config = (
-            _AGENTS_CONFIG + '[specifications]\nroot = "common"\nspecs = ["first.md", "conflict.md"]\n'
-            '[workflows]\nroot = "common"\nfragments = ["conflict.md"]\n'
+            _AGENTS_CONFIG + '[specifications]\nroot = "common"\nshared = ["first.md", "conflict.md"]\n'
+            '[workflows]\nroot = "common"\nshared = ["conflict.md"]\n'
         )
         (checkout.project_root / ".harness/config.toml").write_text(config, encoding="utf-8")
         for filename in ("specs/first.md", "specs/conflict.md", "workflows/conflict.md"):
@@ -795,7 +797,7 @@ class TestSyncCatalog:
 
     def test_rejects_dangling_parent_link_before_installation(self, checkout: Checkout) -> None:
         """Leave earlier files untouched if a later path has a dangling link inside the root."""
-        config = _AGENTS_CONFIG + '[specifications]\nspecs = ["first.md", "linked/second.md"]\n'
+        config = _AGENTS_CONFIG + '[specifications]\nshared = ["first.md", "linked/second.md"]\n'
         (checkout.project_root / ".harness/config.toml").write_text(config, encoding="utf-8")
         source = checkout.harness_root / "catalog/specs"
         (source / "linked").mkdir(parents=True)
@@ -815,7 +817,7 @@ class TestSyncCatalog:
 
     def test_rejects_copying_onto_same_file(self, checkout: Checkout) -> None:
         """Protect the catalog when a configured root points back into it."""
-        config = _AGENTS_CONFIG + '[specifications]\nroot = "vendor/catalog/specs"\nspecs = ["selected.md"]\n'
+        config = _AGENTS_CONFIG + '[specifications]\nroot = "vendor/catalog/specs"\nshared = ["selected.md"]\n'
         (checkout.project_root / ".harness/config.toml").write_text(config, encoding="utf-8")
         source = checkout.harness_root / "catalog/specs/selected.md"
         source.parent.mkdir(parents=True)

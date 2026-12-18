@@ -2,7 +2,6 @@
 
 import shlex
 import sys
-import tomllib
 from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
@@ -13,7 +12,7 @@ from harness_tools.domain import AssetKind
 from harness_tools.donna import workflows
 from harness_tools.markdown import files as markdown_files
 from harness_tools.mise import MiseTask, tasks_by_tags
-from harness_tools.project import CONFIG_PATH, AgentsMdConfig, Checkout, HarnessConfig, read_config
+from harness_tools.project import AgentsMdConfig, Checkout, HarnessConfig, read_config
 from harness_tools.specifications import files as specification_files
 from harness_tools.specifications import metadata as specification_metadata
 
@@ -68,13 +67,7 @@ def _validate_fragments(checkout: Checkout, selection: AgentsMdConfig) -> None:
 
 def generate(checkout: Checkout) -> None:
     """Validate the fragment selection and regenerate AGENTS.md."""
-    try:
-        config = read_config(checkout)
-    except (OSError, tomllib.TOMLDecodeError) as error:
-        raise _validation_failure([f"Cannot read {CONFIG_PATH}: {error}"]) from error
-    except ValueError as error:
-        raise _validation_failure([str(error)]) from error
-
+    config = read_config(checkout)
     selection = config.agents_md
     fragments = (checkout.project_root / path for path in selection.fragments)
     validate_installed_inputs(checkout, config, AssetKind.AGENTS_MD, fragments)

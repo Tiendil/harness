@@ -19,44 +19,25 @@ def _validate_path(path: Path, root: Path) -> None:
         raise InvalidCatalogMappingError(f"{path} resolves outside {root}")
 
 
-def _retained_files(
-    directory: CatalogFileMapping, recorded: Mapping[Path, Sha256Digest]
-) -> Iterator[CatalogFileMapping]:
-    """Keep previously synchronized files whose catalog copies have disappeared."""
-    for source in recorded:
-        if not source.is_relative_to(directory.source) or ".." in source.parts or source.exists():
-            continue
-        pair = CatalogFileMapping(source, directory.installed / source.relative_to(directory.source))
-        if is_paired(pair, recorded) and pair.installed.is_file():
-            yield pair
-
-
-def _directory_files(
-    directory: CatalogFileMapping, recorded: Mapping[Path, Sha256Digest], *, include_target_files: bool = False
-) -> Iterator[CatalogFileMapping]:
-    roots = (directory.source, directory.installed) if include_target_files else (directory.source,)
+def _skill_files(directory: CatalogFileMapping) -> Iterator[CatalogFileMapping]:
+    """Include every resource present in either copy of the skill."""
+    roots = (directory.source, directory.installed)
     paths = {path.relative_to(root) for root in roots for path in find_files(root, "*")}
     for path in sorted(paths, key=Path.as_posix):
         yield CatalogFileMapping(directory.source / path, directory.installed / path)
 
-    if not include_target_files:
-        yield from _retained_files(directory, recorded)
 
-
-def selection_files(
-    selection: CatalogCollectionMapping, recorded: Mapping[Path, Sha256Digest]
-) -> Iterator[CatalogFileMapping]:
-    """Include new target files only for whole skills."""
+def selection_files(selection: CatalogCollectionMapping) -> Iterator[CatalogFileMapping]:
+    """Map individual files and expand whole skills."""
     is_skill = selection.source_directory.name == AssetKind.SKILLS
     for name in selection.names:
         entry = CatalogFileMapping(selection.source_directory / name, selection.installed_directory / name)
         _validate_path(entry.source, selection.source_directory)
         _validate_path(entry.installed, selection.installed_directory)
-        target_only_directory = not entry.source.exists() and entry.installed.is_dir()
-        if not (is_skill or entry.source.is_dir() or target_only_directory):
+        if not is_skill:
             yield entry
             continue
-        for pair in _directory_files(entry, recorded, include_target_files=is_skill):
+        for pair in _skill_files(entry):
             _validate_path(pair.source, selection.source_directory)
             _validate_path(pair.installed, selection.installed_directory)
             yield pair

@@ -11,16 +11,16 @@ from harness_tools.catalog import file_pairs
 from harness_tools.cli.cli import _report_lock, main
 from harness_tools.core import HarnessError, read_toml
 from harness_tools.domain import ProjectPath
-from harness_tools.lock import LOCK_PATH, LockComparison, check_lock, record_lock, recorded_sources
+from harness_tools.lock import LOCK_PATH, LockComparison, check_lock, record_lock
 from harness_tools.project import Checkout, read_config
 
 _CATALOG_CONFIG = """
 [specifications]
 root = "installed/specs"
-specs = ["guide.md"]
+shared = ["guide.md"]
 [workflows]
 root = "installed/workflows"
-fragments = ["check.md"]
+shared = ["check.md"]
 [skills]
 root = "installed/skills"
 shared = ["session"]
@@ -111,7 +111,7 @@ def _recorded_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Check
     project = tmp_path / "project"
     checkout = _discover_checkout(project)
     harness = checkout.harness_root
-    config = '[agents_md]\nfragments = []\n[specifications]\nspecs = ["shared"]\n'
+    config = '[agents_md]\nfragments = []\n[specifications]\nshared = ["shared/file.md"]\n'
     for path, content in (
         (project / ".harness/config.toml", config),
         (harness / ".harness/AGENTS.md.tera", "Template"),
@@ -243,7 +243,7 @@ class TestMain:
         assert read_toml(roles / "reviewer.toml")["developer_instructions"] == "Edited\n\nReview"
         assert (catalog / "behaviors/common.md").read_bytes() == b"Original"
 
-        pairs = file_pairs(worker_checkout, read_config(worker_checkout), recorded_sources(worker_checkout))
+        pairs = file_pairs(worker_checkout, read_config(worker_checkout))
         assert [pair.source for pair in pairs] == [catalog / "roles/editor.md", catalog / "behaviors/common.md"]
         monkeypatch.setattr(sys, "argv", [*args, "sync", "return"])
         assert main() == 0
@@ -331,7 +331,7 @@ class TestMain:
             (
                 "agents-md",
                 "specs",
-                '[agents_md]\nfragments = []\n[specifications]\nroot = "custom/specs"\nspecs = ["input file.md"]\n',
+                '[agents_md]\nfragments = []\n[specifications]\nroot = "custom/specs"\nshared = ["input file.md"]\n',
             ),
             (
                 "codex-roles",
@@ -388,6 +388,46 @@ class TestMain:
         assert ".harness/workers/local.toml" in captured.err
         assert "harness:install" not in captured.err
 
+    def test_generation_reports_retired_selection_in_an_unrelated_section(
+        self, recorded_checkout: Checkout, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Report how to migrate the configuration before generating Codex settings."""
+        project = recorded_checkout.project_root
+        (project / ".harness/config.toml").write_text(
+            '[agents_md]\nfragments = []\n[workflows]\nfragments = ["polish"]\n', encoding="utf-8"
+        )
+        monkeypatch.setattr(sys, "argv", ["harness_tools", "--project-root", str(project), "generate", "codex-config"])
+
+        assert main() == 1
+        captured = capsys.readouterr()
+        assert not captured.out
+        assert "workflows.fragments" in captured.err
+        assert "workflows.shared" in captured.err
+        assert not (project / ".codex/config.toml").exists()
+
+    @pytest.mark.parametrize("command", [("generate", "agents-md"), ("lock", "check")])
+    def test_reports_invalid_configuration_without_writing(
+        self,
+        recorded_checkout: Checkout,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        command: tuple[str, str],
+    ) -> None:
+        """Attribute a malformed workflow selection to the configuration file."""
+        project = recorded_checkout.project_root
+        config = project / ".harness/config.toml"
+        config.write_text(config.read_text(encoding="utf-8") + '[workflows]\nshared = "check.md"\n', encoding="utf-8")
+        before = _files(project)
+        monkeypatch.setattr(sys, "argv", ["harness_tools", "--project-root", str(project), *command])
+
+        assert main() == 1
+        captured = capsys.readouterr()
+        assert not captured.out
+        assert "Invalid .harness/config.toml" in captured.err
+        assert "workflows.shared" in captured.err
+        assert "AGENTS.md fragment validation failed" not in captured.err
+        assert _files(project) == before
+
     def test_generation_reports_harness_error(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
@@ -414,8 +454,8 @@ class TestMain:
         config = tmp_path / ".harness/config.toml"
         config.parent.mkdir()
         config.write_text(
-            '[agents_md]\nfragments = []\n[specifications]\nspecs = ["shared.md"]\n'
-            '[workflows]\nroot = "specs"\nfragments = ["shared.md"]\n',
+            '[agents_md]\nfragments = []\n[specifications]\nshared = ["shared.md"]\n'
+            '[workflows]\nroot = "specs"\nshared = ["shared.md"]\n',
             encoding="utf-8",
         )
         monkeypatch.setattr("harness_tools.cli.cli.discover_checkout", _discover_checkout)
@@ -468,7 +508,8 @@ class TestMain:
         fragment.parent.mkdir()
         fragment.write_bytes(b"Project instructions")
         (project / ".harness/config.toml").write_text(
-            '[agents_md]\nfragments = [".harness/agents.md.d/project.md"]\n[specifications]\nspecs = ["shared"]\n',
+            '[agents_md]\nfragments = [".harness/agents.md.d/project.md"]\n'
+            '[specifications]\nshared = ["shared/file.md"]\n',
             encoding="utf-8",
         )
         record_lock(recorded_checkout)
@@ -540,15 +581,23 @@ class TestMain:
         assert main() == 0
         assert _files(destination) == (requested if artifacts else selected)
 
-    @pytest.mark.parametrize("collection", ["agents.md.d", "workers"])
+    @pytest.mark.parametrize(
+        ("section", "collection"),
+        [
+            ("specifications", "specs"),
+            ("workflows", "workflows"),
+            ("agents_md", "agents.md.d"),
+            ("workers", "workers"),
+        ],
+    )
     def test_directory_filter_installs_only_listed_files(
-        self, recorded_checkout: Checkout, monkeypatch: pytest.MonkeyPatch, collection: str
+        self, recorded_checkout: Checkout, monkeypatch: pytest.MonkeyPatch, section: str, collection: str
     ) -> None:
         """A new catalog neighbor stays outside the files selected for this directory."""
         project = recorded_checkout.project_root
         header = '[agents_md]\nfragments = ["custom/group/first.md", "custom/other.md"]\n'
-        if collection == "workers":
-            header = "[agents_md]\nfragments = []\n[workers]\n"
+        if section != "agents_md":
+            header = f"[agents_md]\nfragments = []\n[{section}]\n"
         (project / ".harness/config.toml").write_text(
             header + 'root = "custom"\nshared = ["group/first.md", "other.md"]\n', encoding="utf-8"
         )
@@ -622,6 +671,11 @@ class TestMain:
         """Forward each named path to restoration while another deletion stays unresolved."""
         project = recorded_checkout.project_root
         catalog = recorded_checkout.harness_root / "catalog/specs/shared"
+        (project / ".harness/config.toml").write_text(
+            '[agents_md]\nfragments = []\n[specifications]\n'
+            'shared = ["shared/file.md", "shared/first.md", "shared/second.md"]\n',
+            encoding="utf-8",
+        )
         for name in ("first.md", "second.md"):
             (catalog / name).write_bytes(name.encode())
             (project / "specs/shared" / name).write_bytes(name.encode())

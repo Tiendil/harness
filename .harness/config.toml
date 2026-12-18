@@ -4,7 +4,7 @@ shared = ["session", "harness-maintenance"]
 
 [specifications]
 root = "specs"
-specs = [
+shared = [
   "meta/content.md",
   "meta/dictionary.md",
   "meta/directories.md",
@@ -23,7 +23,7 @@ specs = [
 
 [workflows]
 root = ".harness/workflows"
-fragments = [
+shared = [
   "polish/conventions.md",
   "polish/python/flake8.md",
   "polish/python/mypy.md",

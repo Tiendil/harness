@@ -12,8 +12,9 @@ from harness_tools.catalog import CatalogFileMapping, CopyDirection, restore_del
 from harness_tools.domain import ProjectPath, Sha256Digest
 from harness_tools.lock import check_lock, record_lock, recorded_sources
 from harness_tools.lock.domain import _catalog_drift, collect_sources
+from harness_tools.lock.entities import HarnessLock
 from harness_tools.lock.errors import CatalogDriftError
-from harness_tools.lock.operations import read_lock
+from harness_tools.lock.operations import read_lock, write_lock
 from harness_tools.project import Checkout
 
 _SHARED_SPEC = ProjectPath("specs/reused.md")
@@ -22,7 +23,7 @@ _CONFIG = ProjectPath(".harness/config.toml")
 _LOCK = ".harness/version.lock"
 _PRESET = ProjectPath("team/editor.toml")
 _CATALOG_PRESET = ProjectPath("vendor/catalog/workers/editor.toml")
-_ORIGINAL_CONFIG = '[agents_md]\nfragments = []\n[specifications]\nspecs = ["reused.md"]\n'
+_ORIGINAL_CONFIG = '[agents_md]\nfragments = []\n[specifications]\nshared = ["reused.md"]\n'
 
 
 @pytest.fixture(name="checkout")
@@ -251,7 +252,7 @@ class TestCollectSources:
         payload = shlex.quote(json.dumps(tasks))
         (tmp_path / "mise").write_text(f"#!/bin/sh\nprintf '%s\\n' {payload}\n", encoding="utf-8")
 
-        inventory = collect_sources(checkout, {})
+        inventory = collect_sources(checkout)
 
         assert ProjectPath("check.toml") in inventory.files
         assert ProjectPath("load.toml") in inventory.files
@@ -260,7 +261,7 @@ class TestCollectSources:
 
     def test_hashes_catalog_source_and_installed_copy(self, checkout: Checkout) -> None:
         """Track both sides of each installed file."""
-        inventory = collect_sources(checkout, {})
+        inventory = collect_sources(checkout)
         expected = Sha256Digest(hashlib.sha256(b"Shared content\n").hexdigest())
 
         assert inventory.files[_CATALOG_SPEC] == expected
@@ -280,7 +281,7 @@ class TestCollectSources:
         source.parent.mkdir(parents=True)
         source.write_bytes(b"Intro")
 
-        inventory = collect_sources(checkout, {})
+        inventory = collect_sources(checkout)
 
         assert inventory.catalog_drift is not None
         assert "instructions/intro.md" in inventory.catalog_drift
@@ -295,7 +296,7 @@ class TestCollectSources:
             (checkout.project_root / path).write_text("name = [\n", encoding="utf-8")
 
         with pytest.raises(ValueError, match="Could not load .*preset"):
-            collect_sources(checkout, {})
+            collect_sources(checkout)
 
     def test_keeps_checkout_relative_reference_for_external_file(self, checkout: Checkout) -> None:
         """Hash a worker input that lives next to the target checkout."""
@@ -304,7 +305,7 @@ class TestCollectSources:
         outside.write_text("External instructions\n", encoding="utf-8")
         _add_worker(project, "../outside.md")
 
-        inventory = collect_sources(checkout, {})
+        inventory = collect_sources(checkout)
 
         expected = Sha256Digest(hashlib.sha256(outside.read_bytes()).hexdigest())
         assert inventory.files[ProjectPath("../outside.md")] == expected
@@ -319,7 +320,7 @@ class TestCollectSources:
         (project / "linked").symlink_to("real/deeper", target_is_directory=True)
         _add_worker(project, "linked/../instructions.md")
 
-        inventory = collect_sources(checkout, {})
+        inventory = collect_sources(checkout)
 
         expected = Sha256Digest(hashlib.sha256(target.read_bytes()).hexdigest())
         assert inventory.files[ProjectPath("real/instructions.md")] == expected
@@ -442,6 +443,17 @@ class TestCheckLock:
 
 class TestRecordLock:
     """Verify repeatability and protection against catalog drift."""
+
+    def test_rejects_damaged_lock_without_replacing_it(self, checkout: Checkout) -> None:
+        """Preserve an existing lock with an invalid file hash."""
+        lock_path = checkout.project_root / _LOCK
+        write_lock(lock_path, HarnessLock(files={_SHARED_SPEC: Sha256Digest("invalid")}))
+        previous = lock_path.read_bytes()
+
+        with pytest.raises(ValueError, match="Invalid file hashes"):
+            record_lock(checkout)
+
+        assert lock_path.read_bytes() == previous
 
     def test_rejects_an_invalid_edited_preset(self, invalid_preset: Checkout) -> None:
         """Keep the original lock and identify both paths and the failed preset load."""
