@@ -76,6 +76,9 @@ harness_code_specs = '''
   | spec.python.language
 '''
 
+agent_instructions = "@/AGENTS.md"
+donna_workflows = "@/workflows/**/*.donna.md"
+
 harness_config = "@/.harness/config.toml"
 harness_mise = "@/.harness/mise.toml"
 cli_module = "@/harness_tools/cli/**/*.py"
@@ -128,4 +131,12 @@ rules = [
   "spec.behavior.catalog => catalog_scope",
   "spec.behavior.configuration => configuration_scope",
   "spec.behavior.cli => cli_scope",
+]
+
+[relations.generates]
+reverse_id = "generated_from"
+description = "Files generated from this artifact. Regenerate them after changing it."
+reverse_description = "Source files used to generate this artifact. Regenerate it after changing any of them."
+rules = [
+  "donna_workflows => agent_instructions",
 ]
