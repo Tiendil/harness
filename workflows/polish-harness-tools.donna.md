@@ -2,19 +2,18 @@
 
 ```toml donna
 kind = "donna.lib.workflow"
-start_operation_id = "intro"
+start = "check_isort()"
+hints = ["intro"]
 ```
 
 Check Python formatting, module boundaries, code conventions, types, spelling, and CLI help.
 Run the harness tools tests.
 
-## Introduction
+## Repair conventions
 
 ```toml donna
 id = "intro"
-kind = "donna.lib.output"
-fsm_mode = "start"
-next_operation_id = "check_isort"
+kind = "donna.lib.hint"
 ```
 
 {{ donna.lib.include("@/.harness/workflows/polish/conventions.md") }}
@@ -24,10 +23,8 @@ next_operation_id = "check_isort"
 ```toml donna
 id = "check_isort"
 kind = "donna.lib.run_script"
-save_stdout_to = "isort_stdout"
-save_stderr_to = "isort_stderr"
-goto_on_success = "check_black"
-goto_on_failure = "fix_isort"
+on_success = "check_black()"
+on_failure = "fix_isort(check_stdout=stdout, check_stderr=stderr)"
 ```
 
 ```bash donna script
@@ -43,25 +40,25 @@ mise run check:harness-tools:isort
 ```toml donna
 id = "fix_isort"
 kind = "donna.lib.request_action"
+vars.check_stdout.type = "string"
+vars.check_stderr.type = "string"
+contract.inputs = ["check_stdout", "check_stderr"]
 ```
 
 ```text
-{{ donna.lib.task_variable("isort_stdout") }}
-{{ donna.lib.task_variable("isort_stderr") }}
+{{ donna.lib.task_variable("check_stdout") }}
+{{ donna.lib.task_variable("check_stderr") }}
 ```
 
-Fix the import formatting reported by isort, then rerun the checks.
-{{ donna.lib.goto("check_isort") }}
+Fix the import formatting reported by isort, then choose the completion command for `{{ donna.lib.goto("check_isort") }}` to rerun the checks.
 
 ## Check Python formatting with Black
 
 ```toml donna
 id = "check_black"
 kind = "donna.lib.run_script"
-save_stdout_to = "black_stdout"
-save_stderr_to = "black_stderr"
-goto_on_success = "check_tach"
-goto_on_failure = "fix_black"
+on_success = "check_tach()"
+on_failure = "fix_black(check_stdout=stdout, check_stderr=stderr)"
 ```
 
 ```bash donna script
@@ -77,25 +74,25 @@ mise run check:harness-tools:black
 ```toml donna
 id = "fix_black"
 kind = "donna.lib.request_action"
+vars.check_stdout.type = "string"
+vars.check_stderr.type = "string"
+contract.inputs = ["check_stdout", "check_stderr"]
 ```
 
 ```text
-{{ donna.lib.task_variable("black_stdout") }}
-{{ donna.lib.task_variable("black_stderr") }}
+{{ donna.lib.task_variable("check_stdout") }}
+{{ donna.lib.task_variable("check_stderr") }}
 ```
 
-Fix the formatting reported by Black, then rerun the checks.
-{{ donna.lib.goto("check_isort") }}
+Fix the formatting reported by Black, then choose the completion command for `{{ donna.lib.goto("check_isort") }}` to rerun the checks.
 
 ## Check module boundaries with Tach
 
 ```toml donna
 id = "check_tach"
 kind = "donna.lib.run_script"
-save_stdout_to = "tach_stdout"
-save_stderr_to = "tach_stderr"
-goto_on_success = "check_autoflake"
-goto_on_failure = "fix_tach"
+on_success = "check_autoflake()"
+on_failure = "fix_tach(check_stdout=stdout, check_stderr=stderr)"
 ```
 
 ```bash donna script
@@ -111,26 +108,27 @@ mise run check:harness-tools:tach
 ```toml donna
 id = "fix_tach"
 kind = "donna.lib.request_action"
+vars.check_stdout.type = "string"
+vars.check_stderr.type = "string"
+contract.inputs = ["check_stdout", "check_stderr"]
 ```
 
 ```text
-{{ donna.lib.task_variable("tach_stdout") }}
-{{ donna.lib.task_variable("tach_stderr") }}
+{{ donna.lib.task_variable("check_stdout") }}
+{{ donna.lib.task_variable("check_stderr") }}
 ```
 
 {{ donna.lib.include("@/.harness/workflows/polish/python/tach.md") }}
 
-{{ donna.lib.goto("check_isort") }}
+After fixing the issues, choose the completion command for `{{ donna.lib.goto("check_isort") }}` to rerun the checks.
 
 ## Check unused imports and variables with autoflake
 
 ```toml donna
 id = "check_autoflake"
 kind = "donna.lib.run_script"
-save_stdout_to = "autoflake_stdout"
-save_stderr_to = "autoflake_stderr"
-goto_on_success = "check_flake8"
-goto_on_failure = "fix_autoflake"
+on_success = "check_flake8()"
+on_failure = "fix_autoflake(check_stdout=stdout, check_stderr=stderr)"
 ```
 
 ```bash donna script
@@ -146,25 +144,25 @@ mise run check:harness-tools:autoflake
 ```toml donna
 id = "fix_autoflake"
 kind = "donna.lib.request_action"
+vars.check_stdout.type = "string"
+vars.check_stderr.type = "string"
+contract.inputs = ["check_stdout", "check_stderr"]
 ```
 
 ```text
-{{ donna.lib.task_variable("autoflake_stdout") }}
-{{ donna.lib.task_variable("autoflake_stderr") }}
+{{ donna.lib.task_variable("check_stdout") }}
+{{ donna.lib.task_variable("check_stderr") }}
 ```
 
-Fix the unused imports and variables reported by autoflake, then rerun the checks.
-{{ donna.lib.goto("check_isort") }}
+Fix the unused imports and variables reported by autoflake, then choose the completion command for `{{ donna.lib.goto("check_isort") }}` to rerun the checks.
 
 ## Check Python conventions with Flake8
 
 ```toml donna
 id = "check_flake8"
 kind = "donna.lib.run_script"
-save_stdout_to = "flake8_stdout"
-save_stderr_to = "flake8_stderr"
-goto_on_success = "check_pylint"
-goto_on_failure = "fix_flake8"
+on_success = "check_pylint()"
+on_failure = "fix_flake8(check_stdout=stdout, check_stderr=stderr)"
 ```
 
 ```bash donna script
@@ -180,15 +178,17 @@ mise run check:harness-tools:flake8
 ```toml donna
 id = "fix_flake8"
 kind = "donna.lib.request_action"
+vars.check_stdout.type = "string"
+vars.check_stderr.type = "string"
+contract.inputs = ["check_stdout", "check_stderr"]
 ```
 
 ```text
-{{ donna.lib.task_variable("flake8_stdout") }}
-{{ donna.lib.task_variable("flake8_stderr") }}
+{{ donna.lib.task_variable("check_stdout") }}
+{{ donna.lib.task_variable("check_stderr") }}
 ```
 
-Fix the issues reported by Flake8, then rerun the checks.
-{{ donna.lib.goto("check_isort") }}
+Fix the issues reported by Flake8, then choose the completion command for `{{ donna.lib.goto("check_isort") }}` to rerun the checks.
 
 {{ donna.lib.include("@/.harness/workflows/polish/python/flake8.md") }}
 
@@ -197,10 +197,8 @@ Fix the issues reported by Flake8, then rerun the checks.
 ```toml donna
 id = "check_pylint"
 kind = "donna.lib.run_script"
-save_stdout_to = "pylint_stdout"
-save_stderr_to = "pylint_stderr"
-goto_on_success = "check_mypy"
-goto_on_failure = "fix_pylint"
+on_success = "check_mypy()"
+on_failure = "fix_pylint(check_stdout=stdout, check_stderr=stderr)"
 ```
 
 ```bash donna script
@@ -216,25 +214,25 @@ mise run check:harness-tools:pylint
 ```toml donna
 id = "fix_pylint"
 kind = "donna.lib.request_action"
+vars.check_stdout.type = "string"
+vars.check_stderr.type = "string"
+contract.inputs = ["check_stdout", "check_stderr"]
 ```
 
 ```text
-{{ donna.lib.task_variable("pylint_stdout") }}
-{{ donna.lib.task_variable("pylint_stderr") }}
+{{ donna.lib.task_variable("check_stdout") }}
+{{ donna.lib.task_variable("check_stderr") }}
 ```
 
-Fix the issues reported by Pylint, then rerun the checks.
-{{ donna.lib.goto("check_isort") }}
+Fix the issues reported by Pylint, then choose the completion command for `{{ donna.lib.goto("check_isort") }}` to rerun the checks.
 
 ## Check Python types with mypy
 
 ```toml donna
 id = "check_mypy"
 kind = "donna.lib.run_script"
-save_stdout_to = "mypy_stdout"
-save_stderr_to = "mypy_stderr"
-goto_on_success = "check_spelling"
-goto_on_failure = "fix_mypy"
+on_success = "check_spelling()"
+on_failure = "fix_mypy(check_stdout=stdout, check_stderr=stderr)"
 ```
 
 ```bash donna script
@@ -250,15 +248,17 @@ mise run check:harness-tools:mypy
 ```toml donna
 id = "fix_mypy"
 kind = "donna.lib.request_action"
+vars.check_stdout.type = "string"
+vars.check_stderr.type = "string"
+contract.inputs = ["check_stdout", "check_stderr"]
 ```
 
 ```text
-{{ donna.lib.task_variable("mypy_stdout") }}
-{{ donna.lib.task_variable("mypy_stderr") }}
+{{ donna.lib.task_variable("check_stdout") }}
+{{ donna.lib.task_variable("check_stderr") }}
 ```
 
-Fix the issues reported by mypy, then rerun the checks.
-{{ donna.lib.goto("check_isort") }}
+Fix the issues reported by mypy, then choose the completion command for `{{ donna.lib.goto("check_isort") }}` to rerun the checks.
 
 {{ donna.lib.include("@/.harness/workflows/polish/python/mypy.md") }}
 
@@ -267,10 +267,8 @@ Fix the issues reported by mypy, then rerun the checks.
 ```toml donna
 id = "check_spelling"
 kind = "donna.lib.run_script"
-save_stdout_to = "spelling_stdout"
-save_stderr_to = "spelling_stderr"
-goto_on_success = "check_cli_help"
-goto_on_failure = "fix_spelling"
+on_success = "check_cli_help()"
+on_failure = "fix_spelling(check_stdout=stdout, check_stderr=stderr)"
 ```
 
 ```bash donna script
@@ -286,25 +284,25 @@ mise run check:harness-tools:spelling
 ```toml donna
 id = "fix_spelling"
 kind = "donna.lib.request_action"
+vars.check_stdout.type = "string"
+vars.check_stderr.type = "string"
+contract.inputs = ["check_stdout", "check_stderr"]
 ```
 
 ```text
-{{ donna.lib.task_variable("spelling_stdout") }}
-{{ donna.lib.task_variable("spelling_stderr") }}
+{{ donna.lib.task_variable("check_stdout") }}
+{{ donna.lib.task_variable("check_stderr") }}
 ```
 
-Fix the spelling issues reported by codespell, then rerun the checks.
-{{ donna.lib.goto("check_isort") }}
+Fix the spelling issues reported by codespell, then choose the completion command for `{{ donna.lib.goto("check_isort") }}` to rerun the checks.
 
 ## Check CLI help
 
 ```toml donna
 id = "check_cli_help"
 kind = "donna.lib.run_script"
-save_stdout_to = "cli_help_stdout"
-save_stderr_to = "cli_help_stderr"
-goto_on_success = "run_tests"
-goto_on_failure = "fix_cli_help"
+on_success = "run_tests()"
+on_failure = "fix_cli_help(check_stdout=stdout, check_stderr=stderr)"
 ```
 
 ```bash donna script
@@ -320,25 +318,25 @@ mise run check:harness-tools:cli:help
 ```toml donna
 id = "fix_cli_help"
 kind = "donna.lib.request_action"
+vars.check_stdout.type = "string"
+vars.check_stderr.type = "string"
+contract.inputs = ["check_stdout", "check_stderr"]
 ```
 
 ```text
-{{ donna.lib.task_variable("cli_help_stdout") }}
-{{ donna.lib.task_variable("cli_help_stderr") }}
+{{ donna.lib.task_variable("check_stdout") }}
+{{ donna.lib.task_variable("check_stderr") }}
 ```
 
-Fix the CLI help failure reported above, then rerun the checks.
-{{ donna.lib.goto("check_isort") }}
+Fix the CLI help failure reported above, then choose the completion command for `{{ donna.lib.goto("check_isort") }}` to rerun the checks.
 
 ## Run harness tools tests
 
 ```toml donna
 id = "run_tests"
 kind = "donna.lib.run_script"
-save_stdout_to = "tests_stdout"
-save_stderr_to = "tests_stderr"
-goto_on_success = "finish"
-goto_on_failure = "fix_tests"
+on_success = "finish()"
+on_failure = "fix_tests(check_stdout=stdout, check_stderr=stderr)"
 ```
 
 ```bash donna script
@@ -354,15 +352,17 @@ mise run test:harness-tools
 ```toml donna
 id = "fix_tests"
 kind = "donna.lib.request_action"
+vars.check_stdout.type = "string"
+vars.check_stderr.type = "string"
+contract.inputs = ["check_stdout", "check_stderr"]
 ```
 
 ```text
-{{ donna.lib.task_variable("tests_stdout") }}
-{{ donna.lib.task_variable("tests_stderr") }}
+{{ donna.lib.task_variable("check_stdout") }}
+{{ donna.lib.task_variable("check_stderr") }}
 ```
 
-Fix the test failure reported above, then rerun the checks.
-{{ donna.lib.goto("check_isort") }}
+Fix the test failure reported above, then choose the completion command for `{{ donna.lib.goto("check_isort") }}` to rerun the checks.
 
 ## Finish
 

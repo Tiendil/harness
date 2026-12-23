@@ -15,7 +15,7 @@ from harness_tools.donna import DonnaWorkflowMetadata, workflows
 def _project_root(tmp_path: Path) -> Path:
     root = tmp_path / "target checkout"
     root.mkdir()
-    (root / "donna.toml").write_text("version = 1\n", encoding="utf-8")
+    (root / "donna.toml").write_text("version = 2\n", encoding="utf-8")
     return root
 
 

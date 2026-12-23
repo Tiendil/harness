@@ -306,7 +306,7 @@ class TestDonnaIndexLines:
         self, checkout: Checkout, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Include the workflow's displayed title, command, and summary."""
-        (checkout.project_root / "donna.toml").write_text("version = 1\n", encoding="utf-8")
+        (checkout.project_root / "donna.toml").write_text("version = 2\n", encoding="utf-8")
         artifact = {
             "artifact_kind": "donna.lib.workflow",
             "artifact_id": "@/workflows/check.donna.md",
