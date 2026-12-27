@@ -74,6 +74,7 @@
     ".harness/workflows/polish/python/flake8.md": "e5732ad5282b6211eca4fe663918dbbc04e056ab9f7bbe740ebad45d2440eb4b",
     ".harness/workflows/polish/python/mypy.md": "9360d2ffad4ba53878681c588b6ed840110aa9f832ea0ee37fca830e342122d5",
     ".harness/workflows/polish/python/tach.md": "a6f4cc86d2be67d9d649d455ba8994f7d3f6cf8bd5639328090d5b2a55aa9a14",
+    ".miserc.toml": "a0357e97e64e52b828850fbd242da3be19efa0a5da85961a083d135382c28b99",
     "catalog/agents.md.d/AGENTS.md.tera": "8e359a88f4758e81b69ca657db610f1015910495b13ed03cc1b64a4d3bfba07f",
     "catalog/agents.md.d/behavior/ask_developer_when.md": "cf9843640fa06104e751b8389fb3153d163eade8264b3c9611c678f41f69bb31",
     "catalog/agents.md.d/behavior/communication.md": "1804b5b761166069a046f64dea069c67a15d80c06df50ba61af18f6720813784",
