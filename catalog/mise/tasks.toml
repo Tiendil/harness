@@ -1,0 +1,105 @@
+["harness:load"]
+tags = ["agent-ask"]
+description = "Update the shared harness checkout"
+dir = "{{ vars.harness_project_root }}"
+run = '''
+set -eu
+
+if [ {{ vars.harness_repo_root | quote }} = {{ vars.harness_project_root | quote }} ]; then
+  exit 0
+fi
+
+mise bootstrap repos update --yes {{ vars.harness_repo_root | quote }}
+'''
+
+["harness:agents.md:generate"]
+tags = ["agent"]
+description = "Regenerate AGENTS.md"
+dir = "{{ vars.harness_project_root }}"
+run = "mise run harness:tools -- generate agents-md"
+
+["harness:install"]
+tags = ["agent-ask"]
+description = "Install all configured files or a requested subset from the shared catalog"
+dir = "{{ vars.harness_project_root }}"
+run = "mise run harness:tools -- sync install"
+
+["harness:return"]
+tags = ["agent-ask"]
+description = "Copy project edits back to the shared catalog for all configured files or a requested subset"
+dir = "{{ vars.harness_project_root }}"
+run = "mise run harness:tools -- sync return"
+
+["harness:mcp:playwright"]
+description = "Run Playwright MCP in a temporary Docker container"
+dir = "{{ vars.harness_project_root }}"
+raw = true
+quiet = true
+run = '''
+set -eu
+
+playwright_output_dir={{ (vars.harness_project_root ~ "/.session/playwright") | quote }}
+mkdir -p "$playwright_output_dir"
+
+exec docker run --rm -i --init \
+  --add-host host.docker.internal:host-gateway \
+  --shm-size 1gb \
+  --mount "type=bind,src=${playwright_output_dir},dst=/workspace/.playwright-mcp" \
+  --workdir /workspace/.playwright-mcp \
+  --entrypoint node \
+  mcr.microsoft.com/playwright/mcp:latest \
+  /app/cli.js \
+  --headless \
+  --browser chromium \
+  --no-sandbox \
+  --isolated \
+  --output-dir /workspace/.playwright-mcp
+'''
+
+["harness:codex:roles:generate"]
+description = "Generate Codex roles from harness instruction fragments"
+dir = "{{ vars.harness_project_root }}"
+run = "mise run harness:tools -- generate codex-roles"
+
+["harness:tools"]
+description = "Run the shared harness tools CLI"
+dir = "{{ vars.harness_repo_root }}"
+run = 'python3 -m harness_tools --project-root {{ vars.harness_project_root | quote }}'
+
+["harness:codex:generate"]
+description = "Generate Codex configuration"
+dir = "{{ vars.harness_project_root }}"
+run = "mise run harness:tools -- generate codex-config"
+
+["harness:generate"]
+tags = ["agent"]
+description = "Regenerate AGENTS.md, Codex configuration and roles from project inputs"
+dir = "{{ vars.harness_project_root }}"
+run = [
+  "mise run harness:agents.md:generate",
+  "mise run harness:codex:generate",
+  "mise run harness:codex:roles:generate",
+]
+
+["harness:lock:check"]
+tags = ["agent"]
+description = "Compare installed copies with the catalog and verify the harness source lock"
+dir = "{{ vars.harness_project_root }}"
+run = "mise run harness:tools -- lock check"
+
+["harness:lock:record"]
+tags = ["agent-ask"]
+description = "Record harness source hashes when installed copies match the catalog"
+dir = "{{ vars.harness_project_root }}"
+run = "mise run harness:tools -- lock record"
+
+["harness:initialize"]
+tags = ["agent-ask"]
+description = "Load the harness, install configured files, regenerate outputs and check the source lock"
+dir = "{{ vars.harness_project_root }}"
+run = [
+  "mise run harness:load",
+  "mise run harness:install",
+  "mise run harness:generate",
+  "mise run harness:lock:check",
+]

@@ -80,7 +80,7 @@ agent_instructions = "@/AGENTS.md"
 donna_workflows = "@/workflows/**/*.donna.md"
 
 harness_config = "@/.harness/config.toml"
-harness_mise = "@/.harness/mise.toml"
+harness_mise = "@/.harness/mise.toml | @/catalog/mise/tasks.toml"
 project_mise = "@/mise.toml"
 cli_module = "@/harness_tools/cli/**/*.py"
 project_module = "@/harness_tools/project/**/*.py"
