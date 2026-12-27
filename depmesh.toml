@@ -1,7 +1,8 @@
 version = 2
 
 [filesets]
-specifications = "@/specs/**/*.md | @/catalog/specs/**/*.md"
+installed_specifications = "@/specs/**/*.md"
+specifications = "installed_specifications | @/catalog/specs/**/*.md"
 meta_specs = '''
   @/specs/meta/catalog.md
   | @/specs/meta/content.md
@@ -77,6 +78,7 @@ harness_code_specs = '''
 '''
 
 agent_instructions = "@/AGENTS.md"
+instruction_fragments = "@/.harness/agents.md.d/**/*.md"
 donna_workflows = "@/workflows/**/*.donna.md"
 
 harness_config = "@/.harness/config.toml"
@@ -85,8 +87,8 @@ project_mise = "@/mise.toml"
 cli_module = "@/harness_tools/cli/**/*.py"
 project_module = "@/harness_tools/project/**/*.py"
 catalog_scope = '''
-  @/.harness/agents.md.d/AGENTS.md.tera
-  | @/catalog/agents.md.d/AGENTS.md.tera
+  instruction_fragments
+  | @/catalog/agents.md.d/**/*.md
   | project_mise
   | harness_config
   | harness_mise
@@ -100,9 +102,11 @@ catalog_scope = '''
 '''
 configuration_scope = '''
   harness_config
+  | instruction_fragments
   | project_mise
   | @/harness_tools/catalog/domain.py
   | @/harness_tools/agents_md/domain.py
+  | @/harness_tools/agents_md/operations.py
   | @/harness_tools/codex/settings.py
   | project_module
   | @/.harness/workers/presets/*.toml
@@ -142,5 +146,6 @@ reverse_id = "generated_from"
 description = "Files generated from this artifact. Regenerate them after changing it."
 reverse_description = "Source files used to generate this artifact. Regenerate it after changing any of them."
 rules = [
-  "donna_workflows => agent_instructions",
+  "instruction_fragments | harness_config | installed_specifications => agent_instructions",
+  "donna_workflows | project_mise | harness_mise => agent_instructions",
 ]

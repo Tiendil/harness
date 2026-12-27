@@ -60,10 +60,3 @@ def project_tasks(project_root: Path) -> tuple[MiseTask, ...]:  # noqa: CCR001
 def tasks_by_tags(tasks: Iterable[MiseTask], *tags: str) -> tuple[MiseTask, ...]:
     """Select tasks with any requested tag, preserving their input order."""
     return tuple(task for task in tasks if not task.tags.isdisjoint(tags))
-
-
-def apply_dotfile(project_root: Path, destination: Path) -> None:
-    """Apply the configured mise dotfile in the target checkout."""
-    subprocess.run(  # noqa: S603, S607
-        ["mise", "dot", "apply", "--yes", str(destination)], cwd=project_root, check=True
-    )

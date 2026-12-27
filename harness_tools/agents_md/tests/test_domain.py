@@ -1,7 +1,6 @@
 """Tests for AGENTS.md fragment validation and indexes."""
 
 import json
-import os
 import shlex
 from pathlib import Path
 
@@ -14,7 +13,8 @@ from harness_tools.agents_md import (
     mise_index_lines,
     specification_index_lines,
 )
-from harness_tools.agents_md.domain import _template_and_fragments, _validate_fragments
+from harness_tools.agents_md.domain import _validate_fragments
+from harness_tools.agents_md.tests.helpers import use_command
 from harness_tools.catalog import MissingInstalledFileError
 from harness_tools.domain import ProjectPath
 from harness_tools.mise import MiseTask
@@ -60,12 +60,11 @@ class TestGenerate:
         installed = project / "instructions/intro.md"
         installed.parent.mkdir()
         installed.write_bytes(b"Edited")
-        _use_command(tmp_path, monkeypatch, "mise", 'cat instructions/intro.md > "$4"')
-        _use_command(tmp_path, monkeypatch, "cog", 'cat "$4"')
+        use_command(tmp_path, monkeypatch, "cog", "cat")
 
         for _ in range(2):
             generate(checkout)
-            assert (project / "AGENTS.md").read_bytes() == b"Edited\n"
+            assert (project / "AGENTS.md").read_bytes() == b"\nEdited\n"
 
         assert installed.read_bytes() == b"Edited"
         assert (catalog / "intro.md").read_bytes() == b"Catalog"
@@ -90,16 +89,20 @@ class TestGenerate:
         assert str(project / "docs/shared.md") in str(error.value)
         assert not (project / "AGENTS.md").exists()
 
-    def test_renders_valid_selection(
+    def test_no_implicit_specification_section(
         self, checkout: Checkout, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Render the target AGENTS.md with one final newline."""
-        _use_command(tmp_path, monkeypatch, "mise", 'printf "%s\\n" Template > "$4"')
-        _use_command(tmp_path, monkeypatch, "cog", 'printf "Rendered instructions\\n\\n"')
+        """Only an explicit fragment can add the configured specifications to the output."""
+        project = checkout.project_root
+        (project / _PROJECT_CONFIG).write_text(
+            '[agents_md]\nfragments = []\nembedded_specs = ["notes.md"]\n', encoding="utf-8"
+        )
+        (project / "notes.md").write_bytes(b"Notes")
+        use_command(tmp_path, monkeypatch, "cog", "cat")
 
         generate(checkout)
 
-        assert (checkout.project_root / "AGENTS.md").read_bytes() == b"Rendered instructions\n"
+        assert (project / "AGENTS.md").read_bytes() == b"\n"
 
     def test_rejects_omitted_fragment_before_rendering(self, checkout: Checkout) -> None:
         """A new Markdown file in a nested directory needs an explicit rendering position."""
@@ -206,24 +209,6 @@ class TestValidateFragments:
         assert _FRAGMENT in str(error.value)
 
 
-class TestTemplateAndFragments:
-    """Verify the project inputs used by the renderer and lock."""
-
-    def test_custom_root_preserves_fragment_order(self, checkout: Checkout) -> None:
-        """Resolve the template under the configured root and fragments from the project root."""
-        project = checkout.project_root
-        selection = AgentsMdConfig(
-            root=Path("instructions"),
-            fragments=(Path("instructions/intro.md"), Path("instructions/details.md")),
-        )
-
-        assert _template_and_fragments(project, selection) == (
-            project / "instructions/AGENTS.md.tera",
-            project / "instructions/intro.md",
-            project / "instructions/details.md",
-        )
-
-
 class TestInputPaths:
     """Verify the AGENTS.md sources included in a lock."""
 
@@ -243,18 +228,17 @@ class TestInputPaths:
         )
 
         assert input_paths(checkout, config) == (
-            project / ".harness/agents.md.d/AGENTS.md.tera",
             project / _FRAGMENT,
             project / ".harness/agents.md.d/behavior/intro.md",
             project / "embedded.md",
             indexed,
         )
 
-    def test_project_owned_template_under_custom_root(self, checkout: Checkout) -> None:
-        """Collect the local template even when nothing is shared or embedded."""
+    def test_no_sources(self, checkout: Checkout) -> None:
+        """An empty fragment selection and specification tree require no other inputs."""
         config = HarnessConfig(agents_md=AgentsMdConfig(root=Path("instructions"), fragments=()))
 
-        assert input_paths(checkout, config) == (checkout.project_root / "instructions/AGENTS.md.tera",)
+        assert input_paths(checkout, config) == ()
 
 
 class TestSpecificationIndexLines:
@@ -331,7 +315,7 @@ class TestDonnaIndexLines:
             "artifact_title": "Check the harness",
             "content": "Check the selected configuration.",
         }
-        _use_command(tmp_path, monkeypatch, "donna", f"printf '%s\\n' {shlex.quote(json.dumps(artifact))}")
+        use_command(tmp_path, monkeypatch, "donna", f"printf '%s\\n' {shlex.quote(json.dumps(artifact))}")
 
         assert donna_index_lines(checkout) == (
             "#### Check the harness",
@@ -341,10 +325,3 @@ class TestDonnaIndexLines:
             "Check the selected configuration.",
             "",
         )
-
-
-def _use_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, body: str) -> None:
-    path = tmp_path / name
-    path.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
-    path.chmod(0o755)
-    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)

@@ -762,7 +762,7 @@ A module MUST own the definitions and behavior specific to its responsibility.
 - `harness_tools.donna` owns interaction with Donna, including workflow discovery.
 - `harness_tools.lock` owns the harness lock input inventory, detects catalog drift, and checks and records `.harness/version.lock`.
 - `harness_tools.markdown` owns Markdown file discovery, reading, and section extraction independently of harness-specific document conventions.
-- `harness_tools.mise` owns interaction with mise, including discovery of agent-tagged tasks and application of dotfiles.
+- `harness_tools.mise` owns discovery of mise tasks and their agent permission tags.
 - `harness_tools.project` owns the harness and target checkout context, the typed harness configuration schema, and its loading and validation. See `./specs/behavior/configuration.md`.
 - `harness_tools.specifications` owns discovery of installed specifications and extraction and validation of their metadata.
 

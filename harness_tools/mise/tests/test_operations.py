@@ -1,15 +1,14 @@
-"""Tests for mise task discovery and dotfile application."""
+"""Tests for mise task discovery."""
 
 import json
 import os
 import shlex
-import subprocess  # noqa: S404
 from pathlib import Path
 
 import pytest
 
 from harness_tools.domain import ProjectPath
-from harness_tools.mise import MiseTask, apply_dotfile, project_tasks, tasks_by_tags
+from harness_tools.mise import MiseTask, project_tasks, tasks_by_tags
 from harness_tools.mise.errors import InvalidTaskTagsError
 from harness_tools.mise.operations import _parse_task_tags
 
@@ -152,37 +151,6 @@ class TestTasksByTags:
 
         assert isinstance(matches, tuple)
         assert not matches
-
-
-class TestApplyDotfile:
-    """Verify the mise command used to apply a dotfile."""
-
-    def test_targets_project_checkout(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Pass the destination as one argument from the target checkout."""
-        project = tmp_path / "target checkout"
-        project.mkdir()
-        destination = project / "AGENTS.md"
-        invocation = tmp_path / "invocation"
-        _use_mise_command(tmp_path, monkeypatch, f'printf "%s\\n" "$PWD" "$@" > {shlex.quote(str(invocation))}')
-
-        apply_dotfile(project, destination)
-
-        assert invocation.read_text(encoding="utf-8").splitlines() == [
-            str(project),
-            "dot",
-            "apply",
-            "--yes",
-            str(destination),
-        ]
-
-    def test_propagates_process_failure(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Preserve the exit status when mise fails."""
-        _use_mise_command(tmp_path, monkeypatch, "exit 7")
-
-        with pytest.raises(subprocess.CalledProcessError) as error:
-            apply_dotfile(tmp_path, tmp_path / "AGENTS.md")
-
-        assert error.value.returncode == 7
 
 
 def _use_mise_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tasks: object) -> None:
