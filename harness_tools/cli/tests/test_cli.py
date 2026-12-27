@@ -26,7 +26,7 @@ root = "installed/skills"
 shared = ["session"]
 [agents_md]
 root = "installed/agents.md.d"
-shared = ["intro.md"]
+shared = ["AGENTS.md.tera", "intro.md"]
 fragments = ["installed/agents.md.d/intro.md", "installed/agents.md.d/project.md"]
 [workers]
 root = "installed/workers"
@@ -41,6 +41,7 @@ def _shared_inputs(role: str) -> dict[str, str]:
         "specs/guide.md": f"## Goal of the document\nDescribe the {role}.\n",
         "workflows/check.md": f"Check the {role}.",
         "skills/session/SKILL.md": f"Prepare the {role} session.",
+        "agents.md.d/AGENTS.md.tera": f"# The {role}\n",
         "agents.md.d/intro.md": f"Use the {role}.\n",
         "workers/presets/main.toml": (
             f'name = "{role}"\n'
@@ -83,7 +84,6 @@ def _catalog_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, harness_d
             "installed/skills/private/SKILL.md": "Private skill",
         },
     )
-    _write_inputs(checkout.harness_root, {".harness/AGENTS.md.tera": "Template"})
     _write_inputs(
         checkout.harness_root / "catalog",
         {
@@ -95,7 +95,11 @@ def _catalog_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, harness_d
 
     # Stand in for task discovery, template rendering and Cog expansion.
     for name, command in (
-        ("mise", 'if [ "$1" = tasks ]; then echo "[]"; else cat installed/agents.md.d/*.md > "$4"; fi'),
+        (
+            "mise",
+            'if [ "$1" = tasks ]; then echo "[]"; exit; fi\n'
+            'cd installed/agents.md.d && cat AGENTS.md.tera *.md > "$4"',
+        ),
         ("cog", 'cat "$4"'),
     ):
         tool = tmp_path / name
@@ -114,7 +118,7 @@ def _recorded_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Check
     config = '[agents_md]\nfragments = []\n[specifications]\nshared = ["shared/file.md"]\n'
     for path, content in (
         (project / ".harness/config.toml", config),
-        (harness / ".harness/AGENTS.md.tera", "Template"),
+        (project / ".harness/agents.md.d/AGENTS.md.tera", "Template"),
         (harness / "catalog/codex/config.toml", ""),
         (harness / "catalog/specs/shared/file.md", "Shared"),
         (project / "specs/shared/file.md", "Shared"),
@@ -197,7 +201,7 @@ class TestMain:
             assert run("generate", "agents-md") == 0
             assert run("generate", "codex-config") == 0
             assert run("generate", "codex-roles") == 0
-            assert (project / "AGENTS.md").read_bytes() == b"Use the writer.\nProject instructions\n"
+            assert (project / "AGENTS.md").read_bytes() == b"# The writer\nUse the writer.\nProject instructions\n"
             assert read_toml(project / ".codex/config.toml")["project_doc_max_bytes"] == 42
             assert read_toml(project / ".codex/agents/writer.toml") == {
                 "name": "writer",
@@ -223,6 +227,28 @@ class TestMain:
         assert run("sync", "return") == 0
         assert run("lock", "check") == 0
         assert _files(project) == synchronized
+
+    def test_missing_shared_template_reports_install_command(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Report a missing template even when the project has no Markdown fragments."""
+        _write_inputs(
+            tmp_path,
+            {
+                ".harness/config.toml": (
+                    '[agents_md]\nroot = "instructions"\nshared = ["AGENTS.md.tera"]\nfragments = []\n'
+                ),
+                "vendor/catalog/agents.md.d/AGENTS.md.tera": "Template",
+            },
+        )
+        monkeypatch.setattr("harness_tools.cli.cli.discover_checkout", _discover_checkout)
+        monkeypatch.setattr(sys, "argv", ["harness_tools", "--project-root", str(tmp_path), "generate", "agents-md"])
+
+        assert main() == 1
+        diagnostic = capsys.readouterr().err
+        assert str(tmp_path / "instructions/AGENTS.md.tera") in diagnostic
+        assert "mise run harness:install -- agents.md.d/AGENTS.md.tera" in diagnostic
+        assert not (tmp_path / "AGENTS.md").exists()
 
     def test_worker_behavior_edit_reaches_both_roles_and_returns_once(
         self, worker_checkout: Checkout, monkeypatch: pytest.MonkeyPatch
@@ -505,7 +531,6 @@ class TestMain:
         """Preserve both diagnostics when a missing project input prevents hashing."""
         project = recorded_checkout.project_root
         fragment = project / ".harness/agents.md.d/project.md"
-        fragment.parent.mkdir()
         fragment.write_bytes(b"Project instructions")
         (project / ".harness/config.toml").write_text(
             '[agents_md]\nfragments = [".harness/agents.md.d/project.md"]\n'

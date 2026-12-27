@@ -65,12 +65,20 @@ def _validate_fragments(checkout: Checkout, selection: AgentsMdConfig) -> None:
         raise _validation_failure(errors)
 
 
+def _template_and_fragments(project_root: Path, selection: AgentsMdConfig) -> tuple[Path, ...]:
+    """Resolve the project's rendering template and ordered instruction fragments."""
+    return (
+        project_root / selection.root / "AGENTS.md.tera",
+        *(project_root / path for path in selection.fragments),
+    )
+
+
 def generate(checkout: Checkout) -> None:
     """Validate the fragment selection and regenerate AGENTS.md."""
     config = read_config(checkout)
     selection = config.agents_md
-    fragments = (checkout.project_root / path for path in selection.fragments)
-    validate_installed_inputs(checkout, config, AssetKind.AGENTS_MD, fragments)
+    inputs = _template_and_fragments(checkout.project_root, selection)
+    validate_installed_inputs(checkout, config, AssetKind.AGENTS_MD, inputs)
     validate_installed_inputs(checkout, config, AssetKind.SPECS)
     _validate_fragments(checkout, selection)
     sys.stdout.write(f"Validated {len(selection.fragments)} AGENTS.md fragments.\n")
@@ -82,8 +90,8 @@ def input_paths(checkout: Checkout, config: HarnessConfig) -> tuple[Path, ...]:
     """Return the template and project files consumed by AGENTS.md generation."""
     agents_config = config.agents_md
     return (
-        checkout.harness_root / ".harness/AGENTS.md.tera",
-        *(checkout.project_root / path for path in (*agents_config.fragments, *agents_config.embedded_specs)),
+        *_template_and_fragments(checkout.project_root, agents_config),
+        *(checkout.project_root / path for path in agents_config.embedded_specs),
         *specification_files(checkout.project_root, config.specifications.root),
     )
 

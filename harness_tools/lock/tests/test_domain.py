@@ -34,7 +34,7 @@ def _checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Checkout:
         (project / _CONFIG, _ORIGINAL_CONFIG),
         (project / _SHARED_SPEC, "Shared content\n"),
         (harness / "catalog/specs/reused.md", "Shared content\n"),
-        (harness / ".harness/AGENTS.md.tera", "Instructions template\n"),
+        (project / ".harness/agents.md.d/AGENTS.md.tera", "Instructions template\n"),
         (harness / "catalog/codex/config.toml", "project_doc_max_bytes = 1048576\n"),
         (tmp_path / "mise", "#!/bin/sh\nprintf '%s\\n' '[]'\n"),
     )
@@ -271,7 +271,7 @@ class TestCollectSources:
     @pytest.mark.parametrize("root", ["instructions", "alias"])
     def test_missing_selected_fragment_still_referenced_by_generator(self, checkout: Checkout, root: str) -> None:
         """Report a missing fragment without trying to hash it again as an AGENTS.md input."""
-        (checkout.project_root / "instructions").mkdir()
+        (checkout.project_root / ".harness/agents.md.d").rename(checkout.project_root / "instructions")
         (checkout.project_root / "alias").symlink_to("instructions", target_is_directory=True)
         (checkout.project_root / _CONFIG).write_text(
             f'[agents_md]\nroot = "{root}"\nshared = ["intro.md"]\nfragments = ["{root}/intro.md"]\n',

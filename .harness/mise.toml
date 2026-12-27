@@ -1,14 +1,6 @@
 [vars]
 harness_repo_root = "{{ config_root | dirname | canonicalize }}"
 
-[dotfiles."AGENTS.md"]
-source = "AGENTS.md.tera"
-mode = "template"
-permissions = "0644"
-variants = [
-  { default = true, target = "{{ cwd }}/AGENTS.md" },
-]
-
 [tasks."harness:load"]
 tags = ["agent-ask"]
 description = "Update the shared harness checkout"

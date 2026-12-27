@@ -22,7 +22,6 @@ The harness MUST use the following resources directly from the shared harness ch
 
 - Harness tools
 - Shared mise tasks
-- The `AGENTS.md` rendering template
 - Shared Codex defaults
 
 ## File selection

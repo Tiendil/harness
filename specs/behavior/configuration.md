@@ -43,7 +43,7 @@ shared = []  # Array of skill directory paths.
 
 [agents_md]                        # Required.
 root = ".harness/agents.md.d"
-shared = []                        # Array of catalog instruction fragment paths.
+shared = []                        # Array of catalog template and instruction fragment paths.
 fragments = []                     # Required array of fragment paths in rendering order.
 embedded_specs = []                # Array of specification paths.
 index_goal_prefixes_to_remove = [] # Array of strings.
@@ -73,7 +73,7 @@ Each table's `root` sets the installation directory in the target checkout.
 | `[specifications]` | Specification file | `catalog/specs/` |
 | `[workflows]` | Workflow fragment file | `catalog/workflows/` |
 | `[skills]` | Skill directory | `catalog/skills/` |
-| `[agents_md]` | Instruction fragment file | `catalog/agents.md.d/` |
+| `[agents_md]` | Rendering template or instruction fragment | `catalog/agents.md.d/` |
 | `[workers]` | Worker file | `catalog/workers/` |
 
 Each selection MUST use paths relative to its catalog directory.
@@ -89,13 +89,21 @@ Catalog synchronization MUST check the containment of each resolved root when it
 Shared and project-owned files MAY coexist under any installation root.
 Neither a file's presence under a root nor a reference to it from a generator selects it for synchronization.
 
-## AGENTS.md fragments
+## AGENTS.md generation
+
+The project MUST configure mise to render `AGENTS.md` from `AGENTS.md.tera` under `agents_md.root`.
+Use the `[dotfiles."AGENTS.md"]` entry in [Harness's project configuration](../../mise.toml) as an example.
+If you change `agents_md.root`, update the entry's `source` to match.
+
+To install the shared template, include `"AGENTS.md.tera"` in `agents_md.shared` and run `mise run harness:install -- agents.md.d/AGENTS.md.tera`.
+A project MAY provide its own template at the same path by omitting it from `agents_md.shared`.
+The source lock MUST cover the project's template in both cases.
 
 `agents_md.fragments` MUST list every Markdown file under `agents_md.root` exactly once, using paths relative to the target checkout.
 Generation MUST reject omissions, duplicates, and entries that do not identify a Markdown file under that root.
 It MUST render the files in the declared order without consulting the catalog for new fragments.
 
-Only `agents_md.shared` determines which fragments participate in synchronization.
+Only `agents_md.shared` determines which files participate in synchronization under this root.
 A project MAY use the name of an unselected catalog fragment for a project-owned file.
 If both versions are needed, the project MUST give them distinct target paths.
 

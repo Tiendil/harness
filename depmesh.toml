@@ -81,10 +81,13 @@ donna_workflows = "@/workflows/**/*.donna.md"
 
 harness_config = "@/.harness/config.toml"
 harness_mise = "@/.harness/mise.toml"
+project_mise = "@/mise.toml"
 cli_module = "@/harness_tools/cli/**/*.py"
 project_module = "@/harness_tools/project/**/*.py"
 catalog_scope = '''
-  @/.harness/AGENTS.md.tera
+  @/.harness/agents.md.d/AGENTS.md.tera
+  | @/catalog/agents.md.d/AGENTS.md.tera
+  | project_mise
   | harness_config
   | harness_mise
   | @/.harness/version.lock
@@ -97,6 +100,7 @@ catalog_scope = '''
 '''
 configuration_scope = '''
   harness_config
+  | project_mise
   | @/harness_tools/catalog/domain.py
   | @/harness_tools/agents_md/domain.py
   | @/harness_tools/codex/settings.py

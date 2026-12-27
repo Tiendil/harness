@@ -14,7 +14,7 @@ from harness_tools.agents_md import (
     mise_index_lines,
     specification_index_lines,
 )
-from harness_tools.agents_md.domain import _validate_fragments
+from harness_tools.agents_md.domain import _template_and_fragments, _validate_fragments
 from harness_tools.catalog import MissingInstalledFileError
 from harness_tools.domain import ProjectPath
 from harness_tools.mise import MiseTask
@@ -206,6 +206,24 @@ class TestValidateFragments:
         assert _FRAGMENT in str(error.value)
 
 
+class TestTemplateAndFragments:
+    """Verify the project inputs used by the renderer and lock."""
+
+    def test_custom_root_preserves_fragment_order(self, checkout: Checkout) -> None:
+        """Resolve the template under the configured root and fragments from the project root."""
+        project = checkout.project_root
+        selection = AgentsMdConfig(
+            root=Path("instructions"),
+            fragments=(Path("instructions/intro.md"), Path("instructions/details.md")),
+        )
+
+        assert _template_and_fragments(project, selection) == (
+            project / "instructions/AGENTS.md.tera",
+            project / "instructions/intro.md",
+            project / "instructions/details.md",
+        )
+
+
 class TestInputPaths:
     """Verify the AGENTS.md sources included in a lock."""
 
@@ -225,18 +243,18 @@ class TestInputPaths:
         )
 
         assert input_paths(checkout, config) == (
-            checkout.harness_root / ".harness/AGENTS.md.tera",
+            project / ".harness/agents.md.d/AGENTS.md.tera",
             project / _FRAGMENT,
             project / ".harness/agents.md.d/behavior/intro.md",
             project / "embedded.md",
             indexed,
         )
 
-    def test_can_omit_embedded_specs(self, checkout: Checkout) -> None:
-        """Collect the template even when no specs or fragments are selected."""
-        config = HarnessConfig(agents_md=AgentsMdConfig(fragments=()))
+    def test_project_owned_template_under_custom_root(self, checkout: Checkout) -> None:
+        """Collect the local template even when nothing is shared or embedded."""
+        config = HarnessConfig(agents_md=AgentsMdConfig(root=Path("instructions"), fragments=()))
 
-        assert input_paths(checkout, config) == (checkout.harness_root / ".harness/AGENTS.md.tera",)
+        assert input_paths(checkout, config) == (checkout.project_root / "instructions/AGENTS.md.tera",)
 
 
 class TestSpecificationIndexLines:

@@ -1,6 +1,14 @@
 [vars]
 harness_project_root = "{{ config_root | canonicalize }}"
 
+[dotfiles."AGENTS.md"]
+source = ".harness/agents.md.d/AGENTS.md.tera"
+mode = "template"
+permissions = "0644"
+variants = [
+  { default = true, target = "{{ cwd }}/AGENTS.md" },
+]
+
 [tasks."harness:tools:build"]
 tags = ["agent"]
 description = "Build the harness tools development container image"
