@@ -80,7 +80,7 @@ agent_instructions = "@/AGENTS.md"
 donna_workflows = "@/workflows/**/*.donna.md"
 
 harness_config = "@/.harness/config.toml"
-harness_mise = "@/.harness/mise.toml | @/catalog/mise/tasks.toml"
+harness_mise = "@/catalog/mise/tasks.toml"
 project_mise = "@/mise.toml"
 cli_module = "@/harness_tools/cli/**/*.py"
 project_module = "@/harness_tools/project/**/*.py"
@@ -108,7 +108,7 @@ configuration_scope = '''
   | @/.harness/workers/presets/*.toml
   | @/catalog/workers/presets/*.toml
 '''
-cli_scope = "harness_mise | @/harness_tools/__main__.py | cli_module"
+cli_scope = "project_mise | harness_mise | @/harness_tools/__main__.py | cli_module"
 
 [relations.governs]
 reverse_id = "governed_by"

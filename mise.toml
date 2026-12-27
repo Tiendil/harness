@@ -1,5 +1,9 @@
 [vars]
 harness_project_root = "{{ config_root | canonicalize }}"
+harness_repo_root = "{{ vars.harness_project_root }}"
+
+[task_config]
+includes = ["catalog/mise/tasks.toml"]
 
 [dotfiles."AGENTS.md"]
 source = ".harness/agents.md.d/AGENTS.md.tera"

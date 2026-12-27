@@ -1,5 +1,0 @@
-[vars]
-harness_repo_root = "{{ config_root | dirname | canonicalize }}"
-
-[task_config]
-includes = ["{{ vars.harness_repo_root }}/catalog/mise/tasks.toml"]
